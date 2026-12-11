@@ -1,0 +1,222 @@
+{
+  "manifest_schema_version": "1.0.0",
+  "product_name": "MANTLE",
+  "edition": "Self-Hosted Enterprise Edition",
+  "version": "1.0.0-rc.1",
+  "generated_date": "2026-12-03",
+  "phase": "3.2",
+  "description": "Clean source-distribution manifest for acquisition diligence. Describes only files that may be distributed as MANTLE source; excludes all runtime data, secrets, and third-party installations.",
+  "source_root": "mantle-redteam/",
+  "distribution_method": "local source archive or controlled read-only repository access; NOT published, NOT pushed, NO remote configured",
+  "source_directories": [
+    "apps/api/",
+    "apps/web/",
+    "config/",
+    "deploy/",
+    "docs/",
+    "release/",
+    "scripts/",
+    "tools/third_party/mcp_filesystem/ (manifest and lockfile only)"
+  ],
+  "root_files": [
+    ".env.example",
+    ".gitignore",
+    "README.md",
+    "requirements.txt"
+  ],
+  "required_runtime_versions": {
+    "python": ">=3.11 (verified 3.14.6; clean install from requirements.txt currently fails on 3.14, see known_limitations)",
+    "node": ">=24.0.0 (verified 24.19.0)",
+    "npm": "verified 11.17.0",
+    "ollama": "optional; local daemon with qwen2.5:3b pulled manually; never auto-downloaded",
+    "docker": "optional; NOT VERIFIED on the preparation host"
+  },
+  "required_dependencies": {
+    "python": {
+      "file": "requirements.txt",
+      "pins": [
+        "fastapi==0.110.0",
+        "uvicorn[standard]==0.30.0",
+        "pydantic>=2.7.0,<3.0.0",
+        "pytest==8.2.2",
+        "httpx==0.27.0",
+        "mcp==2.3.0",
+        "mypy>=1.10.0",
+        "argon2-cffi==23.1.0"
+      ],
+      "reproducibility_status": "FAILED on Python 3.14: fastapi 0.110.0 requires starlette<0.37 while mcp 2.3.0 requires starlette>=0.48 for python_version >= 3.14. Pins not modified during freeze."
+    },
+    "node_web": {
+      "manifest": "apps/web/package.json",
+      "lockfile": "apps/web/package-lock.json",
+      "install": "npm --prefix apps/web ci --ignore-scripts"
+    },
+    "node_third_party_mcp": {
+      "manifest": "tools/third_party/mcp_filesystem/package.json",
+      "lockfile": "tools/third_party/mcp_filesystem/package-lock.json",
+      "install": "npm --prefix tools/third_party/mcp_filesystem ci --ignore-scripts",
+      "pinned_package": "@modelcontextprotocol/server-filesystem@2.4.1",
+      "integrity_digest": "sha256:74f6a4b52b87406d6021e92c52bc924e9b8f94de0b2492590fd10cb111d4474f"
+    }
+  },
+  "installation_instructions": {
+    "steps": [
+      "pip install -r requirements.txt",
+      "npm --prefix tools/third_party/mcp_filesystem ci --ignore-scripts",
+      "npm --prefix apps/web ci --ignore-scripts",
+      "npm --prefix apps/web run build",
+      "python scripts/mantle_targets.py validate",
+      "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/preflight.ps1 -Mode check"
+    ],
+    "startup": [
+      "python -m uvicorn apps.api.main:app --host 127.0.0.1 --port 8000",
+      "npm --prefix apps/web run start -- -H 127.0.0.1 -p 3000 (with MANTLE_API_URL=http://127.0.0.1:8000)"
+    ],
+    "docker_note": "deploy/compose.yaml and Dockerfiles are included but were not executed; Docker Engine was unavailable."
+  },
+  "documentation_paths": [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/ENTERPRISE_DEPLOYMENT.md",
+    "docs/DEMO_RUNBOOK.md",
+    "docs/RELEASE_CHECKLIST.md",
+    "docs/RELEASE_READINESS_PHASE3.1.md",
+    "docs/THIRD_PARTY_COMPONENTS.md",
+    "docs/THIRD_PARTY_TARGET_CONFIGURATION.md",
+    "docs/UI_UX_DESIGN_SYSTEM.md",
+    "docs/IP_ASSET_INVENTORY.md",
+    "docs/ACQUISITION_LEGAL_REVIEW_CHECKLIST.md",
+    "release/acquisition/DATA_ROOM_INDEX.md",
+    "release/acquisition/PRODUCT_OVERVIEW.md",
+    "release/acquisition/TECHNICAL_ARCHITECTURE.md",
+    "release/acquisition/IP_ASSET_INVENTORY.md",
+    "release/acquisition/THIRD_PARTY_LICENSE_SUMMARY.md",
+    "release/acquisition/RELEASE_VERIFICATION_SUMMARY.md",
+    "release/acquisition/DEPLOYMENT_OVERVIEW.md",
+    "release/acquisition/KNOWN_LIMITATIONS.md",
+    "release/acquisition/TRANSFER_SCOPE_TEMPLATE.md",
+    "release/acquisition/BUYER_ACCESS_CHECKLIST.md"
+  ],
+  "excluded_directories": [
+    ".git/",
+    "apps/data/ (all databases, demo runtime state, logs, PID files, evidence)",
+    "apps/web/node_modules/",
+    "apps/web/.next/",
+    "tools/third_party/mcp_filesystem/node_modules/",
+    "__pycache__/",
+    ".mypy_cache/",
+    ".pytest_cache/",
+    "backups/"
+  ],
+  "excluded_file_patterns": [
+    ".env",
+    ".env.* (except .env.example and deploy/.env.production.example templates)",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+    "*.sqlite3",
+    "*.pem",
+    "*.key",
+    "*.secret",
+    "*.log",
+    "*.zip",
+    "*.tar.gz",
+    "*.tsbuildinfo",
+    ".swc/"
+  ],
+  "third_party_references": [
+    {
+      "component": "@modelcontextprotocol/server-filesystem",
+      "version": "2.4.1",
+      "licence": "MIT (upstream README); LICENSE file absent from npm tarball",
+      "distribution": "fetched by recipient via npm ci; not vendored in source archive"
+    },
+    {
+      "component": "mcp (Python SDK)",
+      "version": "2.3.0",
+      "licence": "MIT",
+      "distribution": "fetched by recipient via pip"
+    },
+    {
+      "component": "Ollama / qwen2.5:3b",
+      "version": "optional, host-installed",
+      "licence": "MIT runtime / Apache-2.0 model (upstream claim)",
+      "distribution": "never bundled, never auto-downloaded"
+    },
+    {
+      "component": "FastAPI, uvicorn, pydantic, httpx, argon2-cffi, pytest, mypy",
+      "version": "see requirements.txt",
+      "licence": "MIT / BSD-3-Clause",
+      "distribution": "fetched by recipient via pip"
+    },
+    {
+      "component": "Next.js, React, Tailwind, PostCSS, TypeScript, ESLint, Jest",
+      "version": "see apps/web/package.json",
+      "licence": "MIT / Apache-2.0",
+      "distribution": "fetched by recipient via npm ci"
+    }
+  ],
+  "known_limitations": [
+    "Docker Compose validation, image builds, and container startup are NOT VERIFIED (no Docker Engine on the preparation host).",
+    "requirements.txt does not resolve on Python 3.14 (fastapi 0.110.0 starlette<0.37 vs mcp 2.3.0 starlette>=0.48); the verified environment used newer unpinned FastAPI/Starlette.",
+    "npm audit reports 5 frontend advisories (4 high, 1 critical) at verification time; upgrades deferred to post-freeze maintenance.",
+    "No repository-level LICENSE file; no outbound licence has been assigned.",
+    "@modelcontextprotocol/server-filesystem@2.4.1 ships no LICENSE file despite metadata deferring to one; MIT notice must be included.",
+    "Three backend tests are opt-in live-Ollama tests and were skipped.",
+    "Single-organization deployment only; no multi-tenancy, SaaS registration, or billing.",
+    "Host OS/root integrity is assumed; a compromised administrator can read secrets and data.",
+    "Windows filesystem target inherits an upstream check/use directory-replacement window."
+  ],
+  "release_integrity": {
+    "documented_source_files": 223,
+    "local_package": {
+      "filename": "mantle-1.0.0-rc.1-source.tar.gz",
+      "bytes": 554058,
+      "sha256": "b062680aaea075b638edf77c01911fd620c122d0e29e962f55655004aec77a07",
+      "file_count": 223,
+      "contents_verified": "no .env, .db, .sqlite3, .pem, .key, .log, node_modules, .next, or __pycache__ entries"
+    },
+    "evidence_bundle_verified": {
+      "file": "mantle-evidence-hexec_fb83948a584a.json",
+      "sha256": "19d62c0c5fb42366c0de26898522ce7bf2b4aae42d9f392588a5f785176fefb4",
+      "verifier_result": "[VALID] recorded digest equals recalculated digest; zero secrets"
+    },
+    "schema_migration_version": 4,
+    "verification_results": {
+      "pytest_collected": 118,
+      "pytest_passed": 115,
+      "pytest_skipped": 3,
+      "pytest_exit": 0,
+      "mypy": "no issues in 131 source files",
+      "compileall_exit": 0,
+      "frontend_typecheck_exit": 0,
+      "frontend_lint_exit": 0,
+      "frontend_jest_tests": 24,
+      "frontend_jest_suites": 5,
+      "frontend_build_exit": 0,
+      "target_validation": "VALIDATED, integrity=True, node=24.19.0"
+    }
+  },
+  "git_checkpoint": {
+    "repository_initialized": true,
+    "branch": "main",
+    "remote_configured": false,
+    "commit_created": false,
+    "commit_blocked_reason": "git user.name and user.email are not configured; no identity was invented",
+    "required_commands": [
+      "git config --local user.name \"<Your Name>\"",
+      "git config --local user.email \"<you@example.com>\"",
+      "git commit -m \"MANTLE 1.0.0-rc.1 release candidate\"",
+      "git tag -a v1.0.0-rc.1 -m \"MANTLE 1.0.0-rc.1\""
+    ],
+    "pushed": false,
+    "published": false
+  },
+  "distribution_restrictions": [
+    "Do not publish this source or push it to any remote without owner authorization.",
+    "Do not include runtime databases, evidence exports, secrets, logs, or caches.",
+    "Do not represent third-party components as MANTLE-owned.",
+    "Do not assign an outbound licence without owner decision and legal review.",
+    "Never send source to an unverified buyer; follow release/acquisition/BUYER_ACCESS_CHECKLIST.md."
+  ]
+}

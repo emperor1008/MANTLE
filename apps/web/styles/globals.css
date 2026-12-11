@@ -1,0 +1,337 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 10%;
+  --foreground: 0 0% 96%;
+  --primary: 119 99% 46%;
+  --primary-foreground: 0 0% 4%;
+  --secondary: 0 0% 18%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 0 0% 16%;
+  --muted-foreground: 0 0% 60%;
+  --accent: 119 99% 46%;
+  --accent-foreground: 0 0% 4%;
+  --destructive: 0 84% 60%;
+  --border: 0 0% 20%;
+  --input: 0 0% 20%;
+  --ring: 119 99% 46%;
+  --radius: 0.5rem;
+  --nav-button: 0 0% 18%;
+  --hero-bg: 0 0% 8%;
+
+  /* Preserved workbench surface variables */
+  --mantle-ivory: #f4f2e9;
+  --mantle-softgreen: #eaf0e8;
+  --mantle-evergreen: #123c2f;
+  --mantle-forest: #0d2b23;
+  --mantle-jade: #258461;
+  --mantle-mint: #b8e3c6;
+  --mantle-surface: #fffefa;
+  --mantle-ink: #20352c;
+  --mantle-muted: #75847b;
+  --mantle-border: #dfe6dc;
+  --mantle-success: #23865c;
+  --mantle-warning: #d69c42;
+  --mantle-danger: #d66b55;
+}
+
+html,
+body {
+  background-color: hsl(var(--hero-bg));
+  color: hsl(var(--foreground));
+  font-family: 'Sora', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+/* Subtle architectural blueprint dot grid on Ivory canvas */
+.mantle-paper-grid {
+  background-color: var(--mantle-ivory);
+  background-image: radial-gradient(rgba(18, 60, 47, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Accessible Focus Styles */
+:focus-visible {
+  outline: 2px solid var(--mantle-jade);
+  outline-offset: 2px;
+}
+
+/* 3D Utility Depth Layer */
+.mantle-perspective {
+  perspective: 1100px;
+}
+
+.mantle-card-3d {
+  transform-style: preserve-3d;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease, border-color 180ms ease;
+}
+
+.mantle-card-3d:hover {
+  transform: translateY(-2px);
+}
+
+.mantle-retro-frame {
+  border: 2px solid var(--mantle-forest);
+  box-shadow: 4px 4px 0px var(--mantle-forest);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.mantle-retro-frame:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0px var(--mantle-jade);
+}
+
+@keyframes mantleFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.mantle-shield-float {
+  animation: mantleFloat 5s ease-in-out infinite;
+}
+
+@keyframes mantleFlowDash {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mantle-flow-path {
+  stroke-dasharray: 8 8;
+  animation: mantleFlowDash 1.4s linear infinite;
+}
+
+@keyframes mantlePulseDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.25);
+  }
+}
+
+.mantle-status-pulse {
+  animation: mantlePulseDot 2.2s ease-in-out infinite;
+}
+
+@keyframes mantleRadarSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mantle-radar-sweep {
+  transform-origin: center;
+  animation: mantleRadarSweep 4.5s linear infinite;
+}
+
+@keyframes mantleMarqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.mantle-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mantleMarqueeScroll 34s linear infinite;
+}
+
+.mantle-marquee-wrap:hover .mantle-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes mantleRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.mantle-section-enter {
+  animation: mantleRevealUp 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Deep Forest 3D stage background + circuit grid lines */
+.mantle-stage-3d {
+  background-color: #0d2b23;
+  background-image: linear-gradient(
+      to right,
+      rgba(184, 227, 198, 0.06) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(184, 227, 198, 0.06) 1px,
+      transparent 1px
+    ),
+    radial-gradient(
+      circle at 22% 18%,
+      rgba(37, 132, 97, 0.36),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 80% 82%,
+      rgba(184, 227, 198, 0.16),
+      transparent 52%
+    ),
+    linear-gradient(145deg, #0d2b23 0%, #123c2f 55%, #0a221c 100%);
+  background-size: 26px 26px, 26px 26px, 100% 100%, 100% 100%, 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(184, 227, 198, 0.16),
+    0 20px 44px rgba(13, 43, 35, 0.22);
+}
+
+.mantle-grid-bg {
+  background-position: 0 0;
+}
+
+.mantle-pixel-stripe {
+  height: 4px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    #0d2b23 0px,
+    #0d2b23 16px,
+    #258461 16px,
+    #258461 32px,
+    #b8e3c6 32px,
+    #b8e3c6 48px,
+    #123c2f 48px,
+    #123c2f 64px
+  );
+}
+
+@keyframes mantleDrawerSlide {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.mantle-drawer-enter {
+  animation: mantleDrawerSlide 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mantle-btn-press {
+  transition: transform 140ms ease, background-color 180ms ease, border-color 180ms ease,
+    box-shadow 180ms ease, filter 180ms ease;
+}
+
+.mantle-btn-press:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Cinematic Landing & Restrained Interaction System */
+@keyframes mantleFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.mantle-hero-stagger {
+  opacity: 0;
+  animation: mantleFadeUp 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mantle-nav-link {
+  position: relative;
+}
+
+.mantle-nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  background-color: hsl(var(--primary));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mantle-nav-link:hover::after,
+.mantle-nav-link[data-active='true']::after {
+  transform: scaleX(1);
+}
+
+.mantle-cinematic-card {
+  background: linear-gradient(180deg, hsl(0 0% 13%) 0%, hsl(0 0% 10%) 100%);
+  border: 1px solid hsl(var(--border));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.mantle-cinematic-card:hover {
+  transform: translateY(-2px);
+  border-color: hsla(119, 99%, 46%, 0.42);
+  box-shadow: 0 18px 42px -18px hsla(119, 99%, 46%, 0.16);
+}
+
+.mantle-fallback-emerald {
+  background:
+    radial-gradient(circle at 68% 36%, hsla(119, 99%, 46%, 0.16), transparent 44%),
+    radial-gradient(circle at 30% 72%, hsla(142, 72%, 28%, 0.18), transparent 48%),
+    linear-gradient(160deg, hsl(0 0% 7%) 0%, hsl(0 0% 9%) 52%, hsl(140 16% 7%) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .mantle-card-3d,
+  .mantle-shield-float,
+  .mantle-flow-path,
+  .mantle-status-pulse,
+  .mantle-drawer-enter,
+  .mantle-btn-press,
+  .mantle-radar-sweep,
+  .mantle-marquee-track,
+  .mantle-section-enter,
+  .mantle-retro-frame,
+  .mantle-hero-stagger,
+  .mantle-cinematic-card,
+  .mantle-nav-link::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

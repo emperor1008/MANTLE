@@ -1,0 +1,41 @@
+# Dependencies & virtual environments
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.mypy_cache/
+.pytest_cache/
+
+# Secrets, private keys & local environment configs
+.env
+.env.*
+!.env.example
+!deploy/.env.production.example
+deploy/.env.production
+*.pem
+*.key
+*.secret
+
+# Local SQLite databases, backups, runtime evidence & logs
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+apps/data/mantle.db
+apps/data/demo/
+apps/data/evidence/
+apps/data/trueforge/
+backups/
+*.log
+
+# Build & coverage artifacts
+.next/
+build/
+coverage/
+.DS_Store
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+.swc/

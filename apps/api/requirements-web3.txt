@@ -1,0 +1,2 @@
+# Optional Web3 Trust Layer Python dependency (install alongside apps/api/requirements.txt or root environment)
+pycryptodome>=3.20.0

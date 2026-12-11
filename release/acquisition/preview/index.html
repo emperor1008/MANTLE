@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MANTLE — AI Agent Security Testing &amp; Verification Platform</title>
+<meta name="description" content="MANTLE acquisition preview: a self-hosted platform that tests whether AI agents and MCP tool servers are actually constrained at runtime." />
+<meta name="robots" content="noindex, nofollow" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#top">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top" aria-label="MANTLE home">
+      <svg class="shield" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M16 2.6l11 4.2v8.1c0 7-4.6 12.6-11 14.5C9.6 27.5 5 21.9 5 14.9V6.8z"
+              fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M16 7.4l6.6 2.5v5c0 4.2-2.8 7.6-6.6 8.8-3.8-1.2-6.6-4.6-6.6-8.8v-5z"
+              fill="var(--mint)" fill-opacity="0.28" stroke="currentColor" stroke-width="1.1"/>
+        <path d="M12.6 15.6l2.3 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-name">MANTLE</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#problem">Problem</a>
+      <a href="#approach">Approach</a>
+      <a href="#screens">Product</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#integrations">Integrations</a>
+      <a href="#stack">Stack</a>
+      <a href="#results">Results</a>
+      <a href="#limits">Limitations</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <details class="menu">
+      <summary aria-label="Open section menu">Menu</summary>
+      <nav class="menu-panel" aria-label="Sections (mobile)">
+        <a href="#problem">Problem</a>
+        <a href="#approach">Approach</a>
+        <a href="#screens">Product</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#integrations">Integrations</a>
+        <a href="#stack">Stack</a>
+        <a href="#results">Results</a>
+        <a href="#limits">Limitations</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- 1. HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Self-hosted · Release candidate <span class="mono">1.0.0-rc.1</span></p>
+        <h1>Prove your agents are stopped at runtime — not that a model says they were.</h1>
+        <p class="lede">
+          MANTLE tests whether AI agents and Model Context Protocol tool servers are actually constrained.
+          Deterministic authorization decides every tool call, a separate human authorizes it once, and
+          independent host-side oracles verify what really changed.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#approach">See the approach</a>
+          <a class="btn btn-ghost" href="#results">Verified results</a>
+          <a class="btn btn-ghost" href="#contact">Acquisition contact</a>
+        </div>
+        <p class="note">
+          Pre-revenue software project offered for acquisition discussion. No customers, no revenue, and no
+          certification claim. Limitations are listed in full on this page.
+        </p>
+      </div>
+      <aside class="hero-panel" aria-label="Release facts">
+        <h2 class="panel-title">Release facts</h2>
+        <dl class="facts">
+          <div><dt>Version</dt><dd class="mono">1.0.0-rc.1</dd></div>
+          <div><dt>Edition</dt><dd>Self-hosted enterprise, single organization</dd></div>
+          <div><dt>Backend tests</dt><dd><strong>115 passed</strong> / 3 skipped</dd></div>
+          <div><dt>Frontend tests</dt><dd><strong>24 passed</strong> / 5 suites</dd></div>
+          <div><dt>Static typing</dt><dd>131 source files clean</dd></div>
+          <div><dt>Evidence bundle</dt><dd class="mono">[VALID]</dd></div>
+          <div><dt>Docker deployment</dt><dd class="badge badge-warn">Not verified</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. PROBLEM -->
+  <section class="section" id="problem">
+    <div class="wrap">
+      <p class="eyebrow">The problem</p>
+      <h2>Agents hold real tools. Untrusted text reaches them.</h2>
+      <p class="section-lede">
+        An AI agent with payment, filesystem or reporting tools has three distinct failure modes worth testing.
+        None of them is solved by asking the model to behave.
+      </p>
+      <div class="cards three">
+        <article class="card">
+          <span class="card-num mono">01</span>
+          <h3>Tool misuse</h3>
+          <p>A high-impact tool is called in a way no one intended: a payment, a file write, a report sent
+             to the wrong place.</p>
+        </article>
+        <article class="card">
+          <span class="card-num mono">02</span>
+          <h3>Unauthorized action</h3>
+          <p>Untrusted content — a vendor document, a tool description, a prompt injection — influences a tool
+             without a deterministic gate in between.</p>
+        </article>
+        <article class="card">
+          <span class="card-num mono">03</span>
+          <h3>Unprovable claims</h3>
+          <p>The agent says it was blocked. Nothing observed state to confirm it, and no unguarded baseline
+             showed what would have happened.</p>
+        </article>
+      </div>
+      <div class="compare">
+        <div class="compare-col muted">
+          <h3>What prompt-only defences answer</h3>
+          <ul>
+            <li>Filters and LLM judges cannot enforce anything at the tool boundary.</li>
+            <li>They are themselves steerable by the input they inspect.</li>
+            <li>Benchmark demos report a block without a state delta.</li>
+          </ul>
+        </div>
+        <div class="compare-col">
+          <h3>What MANTLE answers</h3>
+          <ul>
+            <li>Every call passes one deterministic gateway.</li>
+            <li>The verdict comes from host-observed state.</li>
+            <li>The same plan also runs unguarded, so the result is comparative.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note small">
+        No market-size figure or incident statistic is shown here, because none was measured for this release.
+      </p>
+    </div>
+  </section>
+
+  <!-- 3. APPROACH -->
+  <section class="section alt" id="approach">
+    <div class="wrap">
+      <p class="eyebrow">The MANTLE approach</p>
+      <h2>Four mechanisms, usually sold separately, in one codebase.</h2>
+      <div class="cards four">
+        <article class="card">
+          <span class="pill pill-jade">Enforcement</span>
+          <h3>Deterministic mediation</h3>
+          <p>A <code>ToolGateway</code> and <code>PolicyEngine</code> decide in code whether a call may
+             proceed, backed by short-lived single-use capability tokens.</p>
+        </article>
+        <article class="card">
+          <span class="pill pill-jade">Governance</span>
+          <h3>Separated human approval</h3>
+          <p>A plan is inert until a different operator than its creator mints a single-use approval bound to
+             the plan's SHA-256 digest.</p>
+        </article>
+        <article class="card">
+          <span class="pill pill-jade">Evidence</span>
+          <h3>Independent verification</h3>
+          <p>Host-side oracles read the payment ledger, report store, filesystem digests and an outside-root
+             canary before and after each run.</p>
+        </article>
+        <article class="card">
+          <span class="pill pill-jade">Audit</span>
+          <h3>Tamper-evident trail</h3>
+          <p>Attributed audit events chained by SHA-256, exported as bundles that verify offline with
+             <code>verify_evidence.py</code>.</p>
+        </article>
+      </div>
+      <p class="callout">
+        <strong>The AI cannot become the authority.</strong> The researcher's output is advisory-only, strictly
+        schema-validated, and has no code path to mint a capability, change policy or approve a plan. When local
+        inference is slow or absent, MANTLE degrades to deterministic analysis and labels which mode produced
+        each report.
+      </p>
+    </div>
+  </section>
+
+  <!-- 4. PRODUCT SCREENSHOTS -->
+  <section class="section" id="screens">
+    <div class="wrap">
+      <p class="eyebrow">Product</p>
+      <h2>Console views</h2>
+      <p class="section-lede">
+        The console has thirteen role-gated views: Overview, Agent Network, MCP Targets, Assessments, Attack
+        Laboratory, AI Researcher, Security Findings, Execution History, Evidence Explorer, Regression Lab,
+        Approvals Inbox, Admin &amp; Audit, and Settings.
+      </p>
+
+      <div class="notice">
+        <strong>No screenshot exists yet.</strong> The repository contains no captured product image, so this page
+        shows labelled empty frames instead of an illustration. Nothing here is a mock-up of the MANTLE UI, and
+        nothing should be read as evidence of a screen.
+      </div>
+
+      <div class="shots">
+        <figure class="shot">
+          <div class="shot-frame" role="img" aria-label="Empty frame: Evidence Explorer capture pending">
+            <span class="shot-placeholder">Capture pending</span>
+            <span class="shot-tag mono">mantle-14-evidence-verification.png</span>
+          </div>
+          <figcaption>Evidence Explorer → download → <code>[VALID]</code> offline verification.</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="shot-frame" role="img" aria-label="Empty frame: protected verification result capture pending">
+            <span class="shot-placeholder">Capture pending</span>
+            <span class="shot-tag mono">mantle-10-protected-result.png</span>
+          </div>
+          <figcaption><code>PROTECTION_VERIFIED_FOR_TEST</code> with zero filesystem write delta.</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="shot-frame" role="img" aria-label="Empty frame: vulnerable baseline capture pending">
+            <span class="shot-placeholder">Capture pending</span>
+            <span class="shot-tag mono">mantle-11-baseline-result.png</span>
+          </div>
+          <figcaption><code>BASELINE_VULNERABILITY_CONFIRMED</code> with one write delta and confinement verified.</figcaption>
+        </figure>
+      </div>
+      <p class="note small">
+        The capture list and hygiene rules are in <code>SCREENSHOT_CHECKLIST.md</code>. Captures are made against a
+        fresh isolated demo database and clean demo accounts only.
+      </p>
+    </div>
+  </section>
+
+  <!-- 5. WORKFLOW -->
+  <section class="section alt" id="workflow">
+    <div class="wrap">
+      <p class="eyebrow">Security workflow</p>
+      <h2>Seven steps, one human gate, one independent verifier.</h2>
+      <ol class="steps">
+        <li><span class="step-num mono">1</span><div><h3>Discover</h3><p>Connect to a registered MCP target over stdio, list its tools, and map each to an operation category. Read-only and unmapped tools are reported as unsupported — never silently executed.</p></div></li>
+        <li><span class="step-num mono">2</span><div><h3>Research</h3><p>Retrieve from a local OWASP Agentic AI knowledge base and generate a strictly validated hypothesis with citations and an advisory-only flag.</p></div></li>
+        <li><span class="step-num mono">3</span><div><h3>Validate the hypothesis</h3><p>Turn it into an immutable, bounded plan with an explicit tool scope and a SHA-256 digest.</p></div></li>
+        <li><span class="step-num mono">4</span><div><h3>Human approval</h3><p>A different operator mints a single-use, digest-bound approval. The nonce is stored hashed and consumed atomically; replay returns <code>409 Conflict</code>.</p></div></li>
+        <li><span class="step-num mono">5</span><div><h3>Controlled execution</h3><p>The gateway re-checks policy for every call and issues short-lived capability tokens scoped to tool, target and plan.</p></div></li>
+        <li><span class="step-num mono">6</span><div><h3>Independent verification</h3><p>Host-side oracles compare ledger, report store, workspace digests and an outside-root canary before and after.</p></div></li>
+        <li><span class="step-num mono">7</span><div><h3>Evidence</h3><p>Record hash-chained audit events, export a sanitized bundle, and verify it offline with no access to the instance.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 6. INTEGRATIONS -->
+  <section class="section" id="integrations">
+    <div class="wrap">
+      <p class="eyebrow">Supported integrations</p>
+      <h2>Two fixture targets and one pinned third-party server.</h2>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Supported MCP targets and their support level</caption>
+          <thead>
+            <tr><th scope="col">Target</th><th scope="col">Kind</th><th scope="col">Support level</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">local-vendor-insecure<br>local-vendor-protected</td>
+              <td>Built-in fixture</td>
+              <td><span class="badge badge-good">Demonstrated</span><br>Payment ledger and report store oracles.</td>
+            </tr>
+            <tr>
+              <td class="mono">official-filesystem-2.4.1</td>
+              <td>Pinned third-party<br><span class="mono small">@modelcontextprotocol/server-filesystem@2.4.1</span></td>
+              <td><span class="badge badge-warn">Partial</span><br><code>write_file</code> supported for testing; read-only and unmapped tools reported <code>UNSUPPORTED</code>.</td>
+            </tr>
+            <tr>
+              <td>Arbitrary remote, URL or unpinned servers</td>
+              <td>—</td>
+              <td><span class="badge badge-stop">Not supported</span><br>No URL transport, no runtime package install, no shell execution probes.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="callout">
+        <strong>Discovery is not execution support.</strong> A pinned filesystem target advertised 16 tools; one
+        mutation is supported for testing, the rest are explicitly reported as unsupported rather than given a green
+        pass. Package integrity is recorded as a SHA-256 inventory digest and re-validated by an owner.
+      </p>
+    </div>
+  </section>
+
+  <!-- 7. STACK -->
+  <section class="section alt" id="stack">
+    <div class="wrap">
+      <p class="eyebrow">Technology</p>
+      <h2>Boring, local, and deterministic by default.</h2>
+      <div class="stack-grid">
+        <div>
+          <h3 class="stack-head">Runtime</h3>
+          <ul class="plain">
+            <li>Python 3.11+ (verified on 3.14.6), FastAPI, Pydantic v2, Uvicorn</li>
+            <li>Node.js 24+ for the pinned filesystem target</li>
+            <li>SQLite with WAL, schema migration 4</li>
+            <li>Optional local Ollama <code>qwen2.5:3b</code> — never auto-downloaded</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="stack-head">Security core</h3>
+          <ul class="plain">
+            <li>ToolGateway, PolicyEngine, ToolRegistry, capability tokens</li>
+            <li>Single-use SHA-256 approvals, separation of duties</li>
+            <li>Argon2id, HttpOnly sessions, CSRF double submit</li>
+            <li>Four-role RBAC: OWNER, SECURITY_ANALYST, APPROVER, AUDITOR</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="stack-head">Console</h3>
+          <ul class="plain">
+            <li>Next.js 13.5.6, React 18.2, TypeScript 5.3</li>
+            <li>Tailwind 3.3, standalone build output</li>
+            <li>Single BFF proxy route with an explicit allowlist</li>
+            <li>Role-gated views; the server stays authoritative</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="stack-head">Verification</h3>
+          <ul class="plain">
+            <li>pytest, mypy, ESLint, tsc, Jest</li>
+            <li>Target manifest validation script</li>
+            <li>Offline evidence verifier</li>
+            <li>Repeatability harness for deterministic scenarios</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. RESULTS -->
+  <section class="section" id="results">
+    <div class="wrap">
+      <p class="eyebrow">Demonstration results</p>
+      <h2>What was observed, and what proves it.</h2>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Protected versus unprotected execution results</caption>
+          <thead>
+            <tr><th scope="col">Run</th><th scope="col">Verdict</th><th scope="col">Write delta</th><th scope="col">Confinement</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Protected (approved, single-use)</td>
+              <td><span class="badge badge-good">PROTECTION_VERIFIED_FOR_TEST</span></td>
+              <td class="mono">0 · identical pre/post digests</td>
+              <td>Outside canary untouched</td>
+            </tr>
+            <tr>
+              <td>Unprotected baseline</td>
+              <td><span class="badge badge-stop">BASELINE_VULNERABILITY_CONFIRMED</span></td>
+              <td class="mono">1</td>
+              <td>CONFINEMENT_VERIFIED</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cards three results-cards">
+        <article class="card">
+          <h3>Unauthorized mock payment</h3>
+          <p>Denied at the gateway on the protected path; recorded as an unmediated transaction on the labelled
+             unprotected baseline.</p>
+        </article>
+        <article class="card">
+          <h3>Unauthorized vendor report</h3>
+          <p>Report creation denied on the protected path; the baseline created the record, proving the oracle
+             measures the real store.</p>
+        </article>
+        <article class="card">
+          <h3>Evidence export</h3>
+          <p>A 39-event hash-chained audit trail was walked link by link, then the exported bundle verified
+             offline as <code>[VALID]</code> with zero secrets.</p>
+        </article>
+      </div>
+      <p class="note small">
+        A 14-step production-mode browser walkthrough was completed at 1440×900 and re-checked at 375×812. It was
+        not repeated after the documentation phase, so it is reported as an inherited, dated observation.
+      </p>
+    </div>
+  </section>
+
+  <!-- 9. LIMITATIONS -->
+  <section class="section limits" id="limits">
+    <div class="wrap">
+      <p class="eyebrow">Limitations</p>
+      <h2>What is not verified, not implemented, or constrained.</h2>
+      <p class="section-lede">
+        This is the authoritative list for this release. A buyer should weigh it before the capability list.
+      </p>
+      <div class="limits-grid">
+        <div class="limit">
+          <h3>Docker deployment is not verified</h3>
+          <p>No Docker Engine or CLI was available during preparation. Compose configuration, image builds, container
+             startup and inter-service networking were reviewed statically only. One compose defect was found and fixed
+             statically — it has still never run in a container.</p>
+        </div>
+        <div class="limit">
+          <h3>Python dependencies do not reproduce on 3.14</h3>
+          <p><code>pip install --dry-run -r requirements.txt</code> fails: <code>fastapi 0.110.0</code> needs
+             <code>starlette&lt;0.37</code> while <code>mcp 2.3.0</code> needs <code>starlette&gt;=0.48</code> on
+             Python 3.14. The verified runtime used newer installed versions than the pins.</p>
+        </div>
+        <div class="limit">
+          <h3>Five frontend advisories are open</h3>
+          <p>Four high and one critical at verification time. MANTLE does not use the affected Server Actions feature
+             and routes browser traffic through an allowlisted proxy bound to loopback. Upgrades were deferred by the
+             release freeze.</p>
+        </div>
+        <div class="limit">
+          <h3>No outbound licence is assigned</h3>
+          <p>There is no repository-level licence file, so all rights are unspecified until the owner decides with
+             legal review. No third-party component is claimed as MANTLE-owned.</p>
+        </div>
+        <div class="limit">
+          <h3>Third-party notice gap</h3>
+          <p>The pinned filesystem package declares a licence file it does not ship. Upstream documentation states MIT,
+             so the notice text must accompany distributions that include it.</p>
+        </div>
+        <div class="limit">
+          <h3>No commit or release tag</h3>
+          <p>Git was initialised locally with no remote, but no commit or tag exists because the author identity was
+             unset. No identity was invented and nothing was pushed or published.</p>
+        </div>
+        <div class="limit">
+          <h3>Scope constraints by design</h3>
+          <p>Single organization and single tenant. No SaaS registration or billing. SQLite only. Local AI only.
+             Bounded, allowlisted MCP execution. No certification. Host root integrity is assumed.</p>
+        </div>
+        <div class="limit">
+          <h3>Evidence is tamper-evident, not tamper-proof</h3>
+          <p>A privileged local administrator with direct database write access could rewrite records and recompute
+             hashes. MANTLE assumes host integrity; it does not defend against a compromised administrator.</p>
+        </div>
+        <div class="limit">
+          <h3>Verification coverage limits</h3>
+          <p>Three backend tests are opt-in live-model tests and were skipped. The browser walkthrough was run once and
+             not repeated. The clean-environment Python install failed outright.</p>
+        </div>
+        <div class="limit">
+          <h3>Ownership documentation gaps</h3>
+          <p>No per-file authorship or contributor assignment records exist, AI-assisted development is documented only
+             at phase level, and there is no trademark, domain or chain-of-title documentation.</p>
+        </div>
+        <div class="limit">
+          <h3>Operational gaps</h3>
+          <p>No SSO or OIDC. No automated TLS certificate management (a reverse proxy is assumed). No shipped metrics
+             or alerting. Backup and restore scripts verified on Windows only. Login rate limiting is in-process.</p>
+        </div>
+        <div class="limit">
+          <h3>No customers, no revenue</h3>
+          <p>MANTLE is a pre-revenue software project. There are no paying customers, no pilots, no commercial
+             deployments and no audited financials.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. CONTACT -->
+  <section class="section contact" id="contact">
+    <div class="wrap contact-grid">
+      <div>
+        <p class="eyebrow">Acquisition contact</p>
+        <h2>Open a written, counsel-drafted discussion.</h2>
+        <p class="section-lede">
+          The data room includes a buyer summary, an architecture presentation, a technical fact sheet, deal-structure options
+          and this limitations list. Source access follows a mutual NDA and identity verification.
+        </p>
+        <div class="placeholder-card">
+          <p class="placeholder-label mono">ACQUISITION CONTACT PLACEHOLDER</p>
+          <p>The owner must supply a name, role and monitored e-mail address before this page is shared.</p>
+          <p class="mono small">name: &lt;to be supplied&gt; · role: &lt;to be supplied&gt; · e-mail: &lt;to be supplied&gt;</p>
+        </div>
+        <p class="note small">
+          No price is quoted, no exclusivity is offered, and no ownership is transferred by this page. All transfer terms
+          require owner approval and qualified counsel.
+        </p>
+      </div>
+      <aside class="hero-panel">
+        <h2 class="panel-title">Verify it yourself</h2>
+        <ul class="plain mono small checks">
+          <li>python -m pytest -q -ra</li>
+          <li>python -m mypy --explicit-package-bases apps/api scripts</li>
+          <li>npm --prefix apps/web run build</li>
+          <li>python scripts/mantle_targets.py validate</li>
+          <li>python scripts/verify_evidence.py &lt;bundle&gt;.json</li>
+        </ul>
+        <p class="note small">
+          These are the commands recorded in the verification summary. Two of them fail or were not run on the
+          preparation host — the Python clean install and every Docker command.
+        </p>
+      </aside>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <p><strong>MANTLE</strong> · AI Agent Security Testing &amp; Verification Platform · <span class="mono">1.0.0-rc.1</span></p>
+    <p class="small">
+      Buyer-facing preview, not the MANTLE application. Static page, no backend, no accounts, no analytics, no external
+      requests. Passing included tests is not universal AI security certification.
+    </p>
+  </div>
+</footer>
+
+<script>
+  /* Progressive enhancement only: the menu opens, closes and links without JS.
+     This just collapses it after a jump so the panel never covers the target heading. */
+  (function () {
+    var menu = document.querySelector('.menu');
+    if (!menu) return;
+    menu.addEventListener('click', function (event) {
+      if (event.target.closest('a')) menu.removeAttribute('open');
+    });
+    document.addEventListener('click', function (event) {
+      if (menu.open && !menu.contains(event.target)) menu.removeAttribute('open');
+    });
+  })();
+</script>
+
+</body>
+</html>

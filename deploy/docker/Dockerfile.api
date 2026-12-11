@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-bookworm-slim AS node_runtime
+
+WORKDIR /mcp_build
+COPY tools/third_party/mcp_filesystem/package.json tools/third_party/mcp_filesystem/package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+
+FROM python:3.14-slim-bookworm AS api_runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MANTLE_ENV=production \
+    MANTLE_AUTH_REQUIRED=true \
+    MANTLE_DATABASE_PATH=/app/apps/data/mantle.db \
+    MANTLE_TARGET_MANIFEST_PATH=/app/config/mcp_targets.toml
+
+WORKDIR /app
+
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY apps/api ./apps/api
+COPY config ./config
+COPY scripts ./scripts
+COPY tools/third_party/mcp_filesystem/package.json tools/third_party/mcp_filesystem/package-lock.json ./tools/third_party/mcp_filesystem/
+COPY --from=node_runtime /mcp_build/node_modules ./tools/third_party/mcp_filesystem/node_modules
+
+RUN groupadd --gid 10001 mantle \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin mantle \
+    && mkdir -p /app/apps/data/demo/external_mcp/filesystem \
+    && chown -R mantle:mantle /app/apps/data
+
+USER mantle
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+
+CMD ["python", "-m", "uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

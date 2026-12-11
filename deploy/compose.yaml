@@ -1,0 +1,92 @@
+name: mantle-enterprise
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile.api
+    restart: unless-stopped
+    environment:
+      MANTLE_ENV: ${MANTLE_ENV:-production}
+      MANTLE_AUTH_REQUIRED: ${MANTLE_AUTH_REQUIRED:-true}
+      MANTLE_ALLOW_DEV_SELF_APPROVAL: ${MANTLE_ALLOW_DEV_SELF_APPROVAL:-false}
+      MANTLE_DEPLOYMENT_HTTPS: ${MANTLE_DEPLOYMENT_HTTPS:-false}
+      MANTLE_SESSION_COOKIE_SECURE: ${MANTLE_SESSION_COOKIE_SECURE:-false}
+      MANTLE_SESSION_SECRET: ${MANTLE_SESSION_SECRET:?MANTLE_SESSION_SECRET must be set}
+      MANTLE_CSRF_SECRET: ${MANTLE_CSRF_SECRET:?MANTLE_CSRF_SECRET must be set}
+      MANTLE_DATABASE_PATH: /app/apps/data/mantle.db
+      MANTLE_TARGET_MANIFEST_PATH: /app/config/mcp_targets.toml
+      MANTLE_OLLAMA_BASE_URL: ${MANTLE_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      MANTLE_OLLAMA_MODEL: ${MANTLE_OLLAMA_MODEL:-qwen2.5:3b}
+    expose:
+      - "8000"
+    volumes:
+      - mantle_data:/app/apps/data
+      - ../config:/app/config:ro
+    networks:
+      - backend
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      MANTLE_API_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: ""
+    ports:
+      - "127.0.0.1:${MANTLE_WEB_PORT:-3000}:3000"
+    networks:
+      - frontend
+      - backend
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  mantle_data:

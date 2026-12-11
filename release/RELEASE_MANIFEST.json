@@ -1,0 +1,44 @@
+{
+  "product_name": "MANTLE",
+  "edition": "Self-Hosted Enterprise Edition",
+  "version": "1.0.0-rc.1",
+  "release_status": "RELEASE_CANDIDATE_READY_WITH_LIMITATIONS",
+  "build_date": "2026-12-03",
+  "backend_version": "1.0.0-rc.1",
+  "frontend_version": "1.0.0-rc.1",
+  "python_mcp_sdk_version": "2.3.0",
+  "filesystem_mcp_server_package": "@modelcontextprotocol/server-filesystem",
+  "filesystem_mcp_server_version": "2.4.1",
+  "ollama_model_identifier": "qwen2.5:3b",
+  "schema_migration_version": 4,
+  "documented_features": [
+    "Deterministic ToolGateway, PolicyEngine, TaskMandate, and single-use capability tokens",
+    "Authenticated multi-agent workflow and seven internal attack scenarios (ATK-01 through ATK-07)",
+    "Four-role single-organization RBAC (OWNER, SECURITY_ANALYST, APPROVER, AUDITOR) with Argon2id, HttpOnly sessions, and CSRF protection",
+    "Analyst/approver separation of duties and single-use SHA-256 human approval grants",
+    "Administrator-managed TOML MCP target registry and scoped assessment projects with consolidated non-certification reporting",
+    "Pinned third-party @modelcontextprotocol/server-filesystem@2.4.1 over Python MCP SDK 2.3.0 with host-only SHA-256 filesystem verification and canary confinement",
+    "Context-aware AI Security Researcher (local Ollama qwen2.5:3b or deterministic fallback) backed by SQLite FTS5 OWASP knowledge base",
+    "Tamper-evident SHA-256 audit chains, exportable evidence bundles, and offline verify_evidence.py CLI",
+    "Consistent online SQLite backup and checksum/integrity-verified restore PowerShell scripts",
+    "Docker Compose deployment manifests and role-gated Next.js console"
+  ],
+      "known_limitations": [
+    "Docker Engine/CLI unavailable on host during Phase 3.1 verification: deploy/compose.yaml and both Dockerfiles were only reviewed statically, so Docker Compose config validation, image builds, and container startup remain NOT VERIFIED.",
+    "Frontend npm audit reports 5 pre-freeze framework/dev advisories (including next@13.5.6 Server Actions SSRF; Server Actions are unused by MANTLE).",
+    "Automated third-party MCP execution is intentionally bounded to explicit allowlisted operations (payment_ledger, report_store, and write_file on pinned official-filesystem-2.4.1).",
+    "Threat model assumes honest local OS root/administrator isolation and loopback/reverse-proxy TLS deployment.",
+    "Passing included red-team tests does not constitute universal AI security certification."
+  ],
+  "verification_summary": {
+    "non_certification_notice": "Verification covers included deterministic scenarios and bounded MCP fixtures only and does not represent universal AI safety certification.",
+    "backend_static_checks": "compileall and mypy strict checks verified across 131 source files",
+    "repeatability_target": "3 repetitions x 6 scenarios = 18/18 verified runs",
+    "clean_install_and_backup_restore": "Verified in isolated workspace with SHA-256 manifest validation and corrupt-archive rejection",
+    "phase31_release_candidate_rerun": "2026-12-03: backend pytest 115 passed / 3 skipped (opt-in live Ollama tests), compileall and mypy clean across 131 files, frontend typecheck/lint clean, Jest 24/24 passing, and Next.js production build succeeded",
+    "phase31_buyer_demonstration": "14-step production-mode walkthrough completed in a browser at 1440x900 and re-checked at 375x812: OWNER bootstrap, four-role provisioning, OWNER-only target validation (VALIDATED, integrity matched, Node 24.19.0), analyst project creation/research, separate APPROVER PLAN_APPROVED grant, single-use approved execution (PROTECTION_VERIFIED_FOR_TEST with 0 filesystem write delta and identical pre/post state digests), unprotected baseline (BASELINE_VULNERABILITY_CONFIRMED with 1 write delta and CONFINEMENT_VERIFIED), AUDITOR read-only inspection, evidence export, and offline verify_evidence.py [VALID]",
+    "phase31_audit_chain_verification": "39 attributed audit events covering LOGIN, USER_CREATED, TARGET_VALIDATED, TOOL_DISCOVERY, RESEARCH_INITIATED, ASSESSMENT_CREATED, EXECUTION_PLAN_CREATED, PLAN_APPROVED, EXECUTION_INITIATED, FINDING_GENERATED, EVIDENCE_DOWNLOADED, and LOGOUT with intact previous_event_hash linkage",
+    "phase31_frontend_serving": "Verified against a local production `next start` build bound to 127.0.0.1:3000 proxied to the FastAPI service on 127.0.0.1:8000",
+    "phase31_evidence_integrity": "Exported evidence bundle verified offline: recorded and recalculated SHA-256 digests matched with zero secrets leaked"
+  }
+}

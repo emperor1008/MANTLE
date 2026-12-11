@@ -1,0 +1,28 @@
+{
+  "name": "mantle-chain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated MANTLE Web3 Trust Layer smart contract workspace (local EVM development only)",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node --hostname 127.0.0.1 --port 8545",
+    "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
+    "demo:local": "hardhat run scripts/demo_workflow.ts --network localhost",
+    "verify:standalone": "hardhat run scripts/demo_workflow.ts",
+    "verifier:service": "ts-node service/verifier_service.ts",
+    "attestation:service": "ts-node service/attestation_service.ts"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@types/chai": "^4.3.11",
+    "@types/mocha": "^10.0.6",
+    "@types/node": "^20.11.0",
+    "hardhat": "^2.22.17",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.5"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.1.0"
+  }
+}
