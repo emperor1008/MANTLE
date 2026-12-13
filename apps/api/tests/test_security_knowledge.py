@@ -45,7 +45,7 @@ def test_knowledge_seeding_idempotent_and_preserves_migrations(
 
     with db.db_session() as conn:
         mig_rows = conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
-        assert [int(r["version"]) for r in mig_rows] == [1, 2, 3, 4, 5]
+        assert [int(r["version"]) for r in mig_rows] == [1, 2, 3, 4, 5, 6]
 
 
 def test_fts5_and_deterministic_keyword_retrieval(

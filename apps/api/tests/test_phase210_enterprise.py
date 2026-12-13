@@ -651,7 +651,7 @@ def test_backup_and_restore_powershell_scripts_round_trip(
     assert len(bundles) == 1
     bundle = bundles[0]
     manifest_data = json.loads((bundle / "backup_manifest.json").read_text(encoding="utf-8"))
-    assert manifest_data["schema_migration_version"] == 5
+    assert manifest_data["schema_migration_version"] == 6
     assert "mantle.db" in manifest_data["files"]
 
     # Ensure ephemeral user_sessions are cleared inside backup DB snapshot and release lock

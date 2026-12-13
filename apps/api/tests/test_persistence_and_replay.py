@@ -39,7 +39,7 @@ def test_migration_safety_preserves_existing_records_and_schema_version(
         # Re-run init_db and apply_migrations idempotently.
         db.init_db()
         version = apply_migrations(conn)
-        assert version == 5
+        assert version == 6
         row = conn.execute(
             "SELECT value FROM metadata WHERE key = 'keep_me'"
         ).fetchone()
@@ -52,7 +52,7 @@ def test_migration_safety_preserves_existing_records_and_schema_version(
 
     assert row is not None and row["value"] == "yes"
     assert base_ver is not None and base_ver["value"] == "1"
-    assert [int(r["version"]) for r in mig_rows] == [1, 2, 3, 4, 5]
+    assert [int(r["version"]) for r in mig_rows] == [1, 2, 3, 4, 5, 6]
 
 
 def test_run_persists_across_new_repository_and_lifespan_restart(

@@ -275,6 +275,7 @@ MIGRATIONS: tuple[SchemaMigration, ...] = (
             last_event_id TEXT,
             mcp_state_file TEXT NOT NULL,
             credential_id TEXT,
+            bridge_token_expiry TEXT,
             subagent_threads_json TEXT NOT NULL,
             pending_approvals_json TEXT NOT NULL,
             report_json TEXT,
@@ -507,6 +508,9 @@ def apply_migrations(conn: sqlite3.Connection) -> int:
             latest_version = max(latest_version, migration.version)
         _ensure_additive_attribution_columns(conn)
         ensure_additive_organization_columns(conn)
+        # bridge_token_expiry was baked into the v5 CREATE TABLE, so an existing DB that
+        # already recorded v5 would be missing the column; add it additively and idempotently.
+        _add_column_if_missing(conn, "trueforge_investigations", "bridge_token_expiry", "TEXT")
         conn.commit()
         return latest_version
     except Exception:

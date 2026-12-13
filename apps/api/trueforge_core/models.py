@@ -102,6 +102,7 @@ class TrueForgeInvestigationRecord(BaseModel):
     last_event_id: str | None = None
     mcp_state_file: str
     credential_id: str | None = None
+    bridge_token_expiry: str | None = None
     subagent_threads: tuple[SubagentFindingRecord, ...] = ()
     pending_approvals: tuple[PendingToolApprovalRecord, ...] = ()
     report: SecurityIncidentReport | None = None
