@@ -127,6 +127,81 @@ describe('MANTLE Runtime API Proxy Security', () => {
     expect(init.headers).toEqual({ Accept: 'application/json' });
   });
 
+  test('public /api/health never receives credentials; protected routes forward only Better Auth Bearer JWTs', async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => '{"status":"healthy"}',
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const jwt = ['eyJhbGciOiJSUzI1NiJ9', 'eyJzdWIiOiJtYW50bGUifQ', 'sig_part_1'].join('.');
+
+    // Public health route: client credentials are stripped entirely.
+    const healthRes = createMockRes();
+    await handler(createMockReq({ url: '/api/health' }), healthRes.res);
+    expect(healthRes.getStatus()).toBe(200);
+    expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toEqual({
+      Accept: 'application/json',
+    });
+
+    // Protected route: a real Better Auth Bearer JWT is forwarded to the local backend.
+    const runsRes = createMockRes();
+    await handler(
+      createMockReq({
+        url: '/api/redteam/runs',
+        headers: {
+          authorization: `Bearer ${jwt}`,
+          'x-mantle-org-id': 'org_abc123',
+          'x-mantle-org-id-evil': 'org_abc123',
+        },
+      }),
+      runsRes.res
+    );
+    expect(runsRes.getStatus()).toBe(200);
+    const protectedHeaders = (fetchMock.mock.calls[1][1] as RequestInit).headers as Record<
+      string,
+      string
+    >;
+    expect(protectedHeaders.Authorization).toBe(`Bearer ${jwt}`);
+    expect(protectedHeaders['X-MANTLE-ORG-ID']).toBe('org_abc123');
+    expect(protectedHeaders['x-mantle-org-id-evil']).toBeUndefined();
+    expect(protectedHeaders.Cookie).toBeUndefined();
+
+    // Malicious credential shapes that are not MANTLE auth material are dropped.
+    const arbitraryRes = createMockRes();
+    await handler(
+      createMockReq({
+        url: '/api/redteam/runs',
+        headers: { authorization: 'Basic dXNlcjpwYXNz' },
+      }),
+      arbitraryRes.res
+    );
+    expect(arbitraryRes.getStatus()).toBe(200);
+    const arbitraryHeaders = (fetchMock.mock.calls[2][1] as RequestInit).headers as Record<
+      string,
+      string
+    >;
+    expect(arbitraryHeaders.Authorization).toBeUndefined();
+    expect(arbitraryHeaders.Cookie).toBeUndefined();
+  });
+
+  test('propagates backend authentication failures without exposing backend details', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue({
+        status: 401,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: async () =>
+          JSON.stringify({ detail: 'Bearer token rejected (signature_invalid).' }),
+      }) as unknown as typeof fetch;
+
+    const res = createMockRes();
+    await handler(createMockReq({ url: '/api/research/plans/pending' }), res.res);
+    expect(res.getStatus()).toBe(401);
+    expect(res.getBody()).toEqual({ detail: 'Bearer token rejected (signature_invalid).' });
+  });
+
   test('sanitizes 5xx backend failures and redacts internal file paths on 4xx', async () => {
     global.fetch = jest
       .fn()
