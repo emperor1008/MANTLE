@@ -39,23 +39,25 @@ class TrueForgeRepository:
         session_id: str | None = None,
         organization_id: str = "default_local_org",
         created_by_user_id: str | None = None,
+        bridge_token_expiry: str | None = None,
     ) -> TrueForgeInvestigationRecord:
         now = _utc_now()
         with db_session() as conn:
             conn.execute(
                 """
                 INSERT INTO trueforge_investigations (
-                    investigation_id, organization_id, created_by_user_id, session_id,
+                    investigation_id, organization_id, session_id,
                     lead_agent_name, model_name, scenario_id, status, prompt,
                     last_turn_id, last_event_id, mcp_state_file, credential_id,
+                    bridge_token_expiry,
                     subagent_threads_json, pending_approvals_json, report_json,
                     evidence_bundle_json, error_message, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'INITIALIZING', ?, NULL, NULL, ?, ?, '[]', '[]', NULL, NULL, NULL, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, 'INITIALIZING', ?, NULL, NULL, ?, ?, ?,
+                          '[]', '[]', NULL, NULL, NULL, ?, ?)
                 """,
                 (
                     investigation_id,
                     organization_id,
-                    created_by_user_id,
                     session_id,
                     lead_agent_name,
                     model_name,
@@ -63,6 +65,7 @@ class TrueForgeRepository:
                     prompt,
                     mcp_state_file,
                     credential_id,
+                    bridge_token_expiry,
                     now,
                     now,
                 ),
@@ -82,6 +85,7 @@ class TrueForgeRepository:
         report: SecurityIncidentReport | None = None,
         evidence_bundle: dict[str, Any] | None = None,
         error_message: str | None = None,
+        bridge_token_expiry: str | None = None,
     ) -> TrueForgeInvestigationRecord:
         current = self.get_investigation(investigation_id)
         now = _utc_now()
@@ -89,6 +93,7 @@ class TrueForgeRepository:
         next_status = status if status is not None else current.status
         next_turn = last_turn_id if last_turn_id is not None else current.last_turn_id
         next_event = last_event_id if last_event_id is not None else current.last_event_id
+        next_expiry = bridge_token_expiry if bridge_token_expiry is not None else current.bridge_token_expiry
         next_threads = (
             json.dumps([t.model_dump() for t in subagent_threads])
             if subagent_threads is not None
@@ -111,6 +116,7 @@ class TrueForgeRepository:
                 """
                 UPDATE trueforge_investigations
                 SET session_id = ?, status = ?, last_turn_id = ?, last_event_id = ?,
+                    bridge_token_expiry = ?,
                     subagent_threads_json = ?, report_json = ?, evidence_bundle_json = ?,
                     error_message = ?, updated_at = ?
                 WHERE investigation_id = ?
@@ -120,6 +126,7 @@ class TrueForgeRepository:
                     next_status,
                     next_turn,
                     next_event,
+                    next_expiry,
                     next_threads,
                     next_report,
                     next_bundle,
@@ -345,8 +352,80 @@ class TrueForgeRepository:
                 (investigation_id, tool_name, args_digest),
             ).fetchone()
             if not row:
+                # Record audit trail for missing/expired approval attempt.
+                # We need investigation_id to look up bridge_token_expiry.
+                inv_row = conn.execute(
+                    "SELECT organization_id, bridge_token_expiry FROM trueforge_investigations WHERE investigation_id = ?",
+                    (investigation_id,),
+                ).fetchone()
+                expiry_str = inv_row["bridge_token_expiry"] if inv_row else None
+                if expiry_str:
+                    from datetime import datetime, timezone as dt_timezone
+                    try:
+                        expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
+                        now_dt = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
+                        if now_dt > expiry_dt:
+                            # Approval window past token expiry — reject as expired.
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO trueforge_turn_events (
+                                    organization_id, investigation_id, session_id, turn_id, event_id,
+                                    event_type, thread_id, payload_json, created_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """,
+                                (
+                                    inv_row["organization_id"] if inv_row else "default_local_org",
+                                    investigation_id,
+                                    "",
+                                    "",
+                                    f"approval_expired_{investigation_id}",
+                                    "RECOVERY_FAILED",
+                                    None,
+                                    json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
+                                    now,
+                                ),
+                            )
+                            conn.commit()
+                    except (ValueError, TypeError):
+                        pass
                 return None
             approval_id = str(row["approval_id"])
+            # Check approval expiry against investigation bridge_token_expiry.
+            inv_row = conn.execute(
+                "SELECT organization_id, bridge_token_expiry FROM trueforge_investigations WHERE investigation_id = ?",
+                (investigation_id,),
+            ).fetchone()
+            expiry_str = inv_row["bridge_token_expiry"] if inv_row else None
+            if expiry_str:
+                from datetime import datetime, timezone as dt_timezone
+                try:
+                    expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
+                    now_dt = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
+                    if now_dt > expiry_dt:
+                        # Token lifecycle rotated — cannot safely consume approval.
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO trueforge_turn_events (
+                                organization_id, investigation_id, session_id, turn_id, event_id,
+                                event_type, thread_id, payload_json, created_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                inv_row["organization_id"] if inv_row else "default_local_org",
+                                investigation_id,
+                                "",
+                                "",
+                                f"approval_expired_{investigation_id}",
+                                "RECOVERY_FAILED",
+                                None,
+                                json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
+                                now,
+                            ),
+                        )
+                        conn.commit()
+                        return None
+                except (ValueError, TypeError):
+                    pass
             cur = conn.execute(
                 """
                 UPDATE trueforge_human_approvals
@@ -401,6 +480,7 @@ class TrueForgeRepository:
             last_event_id=row["last_event_id"],
             mcp_state_file=str(row["mcp_state_file"]),
             credential_id=row["credential_id"],
+            bridge_token_expiry=row["bridge_token_expiry"],
             subagent_threads=tuple(SubagentFindingRecord(**t) for t in threads_raw),
             pending_approvals=tuple(self._row_to_approval(a) for a in approvals),
             report=SecurityIncidentReport(**json.loads(str(report_raw))) if report_raw else None,

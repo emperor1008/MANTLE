@@ -2,12 +2,16 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 
 const SAFE_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 const SAFE_SERVER_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// MANTLE's auth flow uses Better Auth Bearer JWTs (three base64url segments).
+// The proxy forwards only that shape; arbitrary credential values are not MANTLE auth material.
+const BEARER_JWT_REGEX = /^Bearer\s+[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i;
 
 interface MatchedRoute {
   upstreamPath: string;
   allowedMethods: readonly string[];
   allowedQueryKeys?: readonly string[];
   timeoutMs: number;
+  public?: boolean;
 }
 
 export const config = {
@@ -107,6 +111,7 @@ function matchAllowedRoute(rawUrl: string | undefined): MatchedRoute | null {
       upstreamPath: '/health',
       allowedMethods: ['GET'],
       timeoutMs: 10000,
+      public: true,
     };
   }
 
@@ -928,7 +933,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       upstreamHeaders['X-MANTLE-CSRF'] = csrfHeader.trim();
     }
     const authHeader = req.headers.authorization;
-    if (typeof authHeader === 'string' && /^Bearer\s+\S+/i.test(authHeader.trim())) {
+    // Public endpoints never receive credentials; protected MANTLE routes forward the Bearer JWT to the trusted local backend only.
+    if (
+      !matched.public &&
+      typeof authHeader === 'string' &&
+      BEARER_JWT_REGEX.test(authHeader.trim())
+    ) {
       upstreamHeaders['Authorization'] = authHeader.trim();
     }
     const orgHeader = req.headers['x-mantle-org-id'];

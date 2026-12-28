@@ -5,6 +5,7 @@ import json
 import secrets
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,7 @@ class MediatedInvestigationContext:
 
     investigation_id: str
     bridge_token: str
+    bridge_token_expiry: str
     state_file: Path
     gateway: ToolGateway
     adapter: SafeMCPExecutionAdapter
@@ -75,6 +77,18 @@ class MediatedInvestigationContext:
     pre_state: dict[str, Any] = field(default_factory=dict)
     tools_invoked: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+def _bridge_token_expired(expiry: str) -> bool:
+    """Fail closed when a bridge token's persisted expiry is elapsed or unparsable."""
+    if not expiry:
+        return True
+    try:
+        expiry_dt = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return True
+    now = datetime.now(expiry_dt.tzinfo or timezone.utc)
+    return now > expiry_dt
 
 
 class MediatedMCPBridgeRegistry:
@@ -104,7 +118,7 @@ class MediatedMCPBridgeRegistry:
             contexts = list(self._by_investigation.values())
         matched: MediatedInvestigationContext | None = None
         for ctx in contexts:
-            if hmac.compare_digest(ctx.bridge_token, token_clean):
+            if hmac.compare_digest(ctx.bridge_token, token_clean) and not _bridge_token_expired(ctx.bridge_token_expiry):
                 matched = ctx
         return matched
 
@@ -122,6 +136,7 @@ def create_mediated_investigation_context(
     credential_id: str | None = None,
     payments_authorized: bool = False,
     allow_vendor_report_write: bool = True,
+    bridge_token_expiry: str | None = None,
 ) -> MediatedInvestigationContext:
     """Build an isolated MANTLE ToolGateway + SafeMCPExecutionAdapter for a TrueForge investigation."""
     mediation_secret = secrets.token_hex(32)
@@ -198,9 +213,13 @@ def create_mediated_investigation_context(
     )
 
     bridge_token = secrets.token_hex(24)
+    # Default to 24h expiry
+    expiry = bridge_token_expiry or (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat().replace("+00:00", "Z")
+
     ctx = MediatedInvestigationContext(
         investigation_id=investigation_id,
         bridge_token=bridge_token,
+        bridge_token_expiry=expiry,
         state_file=state_file,
         gateway=gateway,
         adapter=adapter,

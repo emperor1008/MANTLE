@@ -174,6 +174,7 @@ class SecurityInvestigationService:
             session_id=session_id,
             organization_id=organization_id,
             created_by_user_id=created_by_user_id,
+            bridge_token_expiry=ctx.bridge_token_expiry,
         )
         self._repo.update_investigation(investigation_id, status="RUNNING")
 
@@ -266,15 +267,128 @@ class SecurityInvestigationService:
         inv = self._repo.get_investigation(
             investigation_id, organization_id=organization_id
         )
-        ctx = MEDIATED_MCP_REGISTRY.get(investigation_id)
-        summary = self._adapter.reconnect_turn(
-            investigation_id=investigation_id,
-            mcp_server_id="local-vendor-protected",
-        )
-        if ctx is None:
-            return self._repo.get_investigation(
-                investigation_id, organization_id=organization_id
+
+        def _fail_closed(reason: str, message: str) -> "TrueForgeInvestigationRecord":
+            self._repo.record_turn_event(
+                investigation_id=investigation_id,
+                session_id=inv.session_id or "",
+                turn_id=inv.last_turn_id or "",
+                event_id=f"recovery_failed_{investigation_id}",
+                event_type="RECOVERY_FAILED",
+                thread_id=None,
+                payload={"reason": reason},
             )
+            return self._repo.update_investigation(
+                investigation_id, status="FAILED", error_message=message,
+            )
+
+        ctx = MEDIATED_MCP_REGISTRY.get(investigation_id)
+        # If the in-memory registry context is available (fresh process, no restart),
+        # proceed normally.
+        if ctx is not None:
+            try:
+                summary = self._adapter.reconnect_turn(
+                    investigation_id=investigation_id,
+                    mcp_server_id="local-vendor-protected",
+                )
+            except Exception as exc:  # fail closed on any recovery error (no dangling RUNNING row)
+                return _fail_closed(
+                    f"reconnect_error {type(exc).__name__}: {exc}",
+                    "Recovery failed: could not resume active session; start a new investigation.",
+                )
+            return self._finalize_or_pause(investigation_id=investigation_id, ctx=ctx, summary=summary)
+        # Registry miss means this process restarted. Rebuild context from persisted
+        # bridge_token_expiry rather than persisting raw secrets. If expiry is absent or
+        # expired, fail closed preserving evidence and require a new investigation.
+        if not inv.mcp_state_file:
+            return _fail_closed(
+                "no_mcp_state_file",
+                "Recovery failed: no MCP state file persisted; start a new investigation.",
+            )
+        state_file_path = Path(inv.mcp_state_file)
+        if not state_file_path.is_file():
+            return _fail_closed(
+                "mcp_state_file_missing",
+                "Recovery failed: no MCP state file persisted; start a new investigation.",
+            )
+        expiry_str = inv.bridge_token_expiry
+        if not expiry_str:
+            # No persisted expiry — cannot safely reconstruct. Fail closed.
+            return _fail_closed(
+                "no_bridge_token_expiry",
+                "Recovery failed: no bridge token expiry persisted; start a new investigation.",
+            )
+        from datetime import datetime, timezone as dt_timezone
+        try:
+            expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return _fail_closed(
+                "invalid_bridge_token_expiry",
+                "Recovery failed: invalid bridge token expiry format.",
+            )
+        now = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
+        if now > expiry_dt:
+            # Expiry exceeded — token lifecycle rotated. Fail closed.
+            return _fail_closed(
+                "bridge_token_expired",
+                "Recovery failed: bridge token expiry has elapsed; start a new investigation.",
+            )
+        # Rebuild MediatedInvestigationContext from persisted metadata only.
+        # The bridge_token and secret are freshly generated (rotated); the persisted
+        # expiry validates the lifecycle without exposing credentials.
+        state_data = None
+        if state_file_path.is_file():
+            state_data = json.loads(state_file_path.read_text(encoding="utf-8-sig"))
+        try:
+            ctx = create_mediated_investigation_context(
+                investigation_id=investigation_id,
+                state_file=state_file_path,
+                bridge_token_expiry=inv.bridge_token_expiry,
+                credential_verifier=None,
+                web3_assurance_enabled=False,
+                delegated_credential=None,
+                credential_id=inv.credential_id,
+                payments_authorized=False,
+                allow_vendor_report_write=True,
+            )
+            # The rebuild rotates the bridge token, so push the new Bearer header to the
+            # existing TrueForge MCP connector BEFORE reconnecting the turn; without it the
+            # recovered agent authenticates against a dead token and every connector call
+            # fails closed. A failure here is caught below and fails the recovery safely.
+            mcp_name = f"mantle-mediated-{investigation_id.split('_', 1)[1]}"
+            self._adapter.ensure_mediated_mcp_connector(
+                server_name=mcp_name,
+                mcp_url=self._settings.mediated_mcp_url,
+                bridge_token=ctx.bridge_token,
+            )
+            # If we had prior state, inject it back (non-sensitive only).
+            # If no prior state, we still have a valid ctx from create_mediated_investigation_context.
+            # Attempt reconnect turn, handling the case where no session/turn exists.
+            summary = self._adapter.reconnect_turn(
+                investigation_id=investigation_id,
+                mcp_server_id="local-vendor-protected",
+            )
+        except Exception as exc:
+            # Cannot safely rebuild/resume — fail closed preserving evidence.
+            return _fail_closed(
+                f"recovery_error {type(exc).__name__}: {exc}",
+                "Recovery failed: could not resume investigation; start a new investigation.",
+            )
+        # Record audit trail for recovery attempt.
+        self._repo.record_turn_event(
+            investigation_id=investigation_id,
+            session_id=inv.session_id or "",
+            turn_id=inv.last_turn_id or "",
+            event_id=f"recovery_attempted_{investigation_id}",
+            event_type="RECOVERY_ATTEMPTED",
+            thread_id=None,
+            payload={},
+        )
+        if state_data:
+            # Preserve read-only metadata; never re-inject secrets/bridges.
+            for key in ("report_count", "transaction_count", "state_digest"):
+                if key in state_data:
+                    ctx.pre_state[key] = state_data[key]
         return self._finalize_or_pause(investigation_id=investigation_id, ctx=ctx, summary=summary)
 
     def cancel_investigation(
