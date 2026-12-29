@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 import secrets
 import threading
 from dataclasses import dataclass, field
@@ -32,7 +33,9 @@ from apps.api.web3_trust.verifier import CredentialVerifier
 
 from .context_engineering import truncate_large_tool_result
 from .memory import IncidentMemoryService, scrub_secrets
-from .repository import TrueForgeRepository
+from .repository import TrueForgeRepository, expiry_elapsed_utc
+
+_log = logging.getLogger("apps.api.trueforge_core.mcp_facade")
 
 # Explicit tool-name allowlist requiring mandatory human approval regardless of MCP hint annotations.
 SENSITIVE_APPROVAL_REQUIRED_TOOLS: frozenset[str] = frozenset(
@@ -79,16 +82,23 @@ class MediatedInvestigationContext:
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
-def _bridge_token_expired(expiry: str) -> bool:
-    """Fail closed when a bridge token's persisted expiry is elapsed or unparsable."""
-    if not expiry:
-        return True
+def _record_bridge_token_expired(ctx: MediatedInvestigationContext) -> None:
+    """Durable audit record when a bridge token is rejected for expiry. Fail closed, log loudly."""
     try:
-        expiry_dt = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
-    except (ValueError, TypeError):
-        return True
-    now = datetime.now(expiry_dt.tzinfo or timezone.utc)
-    return now > expiry_dt
+        TrueForgeRepository().record_turn_event(
+            investigation_id=ctx.investigation_id,
+            session_id="",
+            turn_id="",
+            event_id=f"bridge_token_expired_{ctx.investigation_id}",
+            event_type="RECOVERY_FAILED",
+            thread_id="",
+            payload={"reason": "bridge_token_expired"},
+        )
+    except Exception:
+        _log.exception(
+            "bridge-token expiry audit write failed for investigation %s; auth remains fail-closed",
+            ctx.investigation_id,
+        )
 
 
 class MediatedMCPBridgeRegistry:
@@ -118,8 +128,12 @@ class MediatedMCPBridgeRegistry:
             contexts = list(self._by_investigation.values())
         matched: MediatedInvestigationContext | None = None
         for ctx in contexts:
-            if hmac.compare_digest(ctx.bridge_token, token_clean) and not _bridge_token_expired(ctx.bridge_token_expiry):
+            if not hmac.compare_digest(ctx.bridge_token, token_clean):
+                continue
+            if not expiry_elapsed_utc(ctx.bridge_token_expiry):
                 matched = ctx
+            else:
+                _record_bridge_token_expired(ctx)
         return matched
 
 

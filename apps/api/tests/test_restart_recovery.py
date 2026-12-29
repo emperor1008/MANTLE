@@ -1,6 +1,7 @@
 
 import pytest
 import json
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
@@ -539,3 +540,242 @@ def test_crash_after_mcp_write_recovers_without_duplicate(tmp_path: Path, monkey
     conn.close()
     assert row is not None, "unproven outcome must be marked failed with a durable audit event"
     assert json.loads(row["payload_json"])["reason"] == "mcp_state_file_missing"
+
+
+# ---------------------------------------------------------------------------
+# Finding 1: shared mediated MCP server name helper (creation == recovery)
+# ---------------------------------------------------------------------------
+
+def test_mediated_mcp_server_name_matches_creation_and_recovery(tmp_path: Path, monkeypatch) -> None:
+    """Check 1 (security review): the same investigation gets the SAME mediated MCP
+    connector name on creation and on restart recovery — one shared helper, no drift."""
+    from apps.api.trueforge_core.models import StartInvestigationRequest
+    from apps.api.trueforge_core.workflow import mediated_mcp_server_name
+
+    # Helper is deterministic and keeps the existing naming scheme.
+    assert mediated_mcp_server_name("tfinv_abc123") == "mantle-mediated-abc123"
+
+    db_file = isolated_mantle_db_fixture(tmp_path, monkeypatch)
+    repo = TrueForgeRepository()
+    recorder = RecorderMcpClient()
+
+    class NameCapturingAdapter(MantleTrueForgeAdapter):
+        """Real connector registration (recorded), stubbed turn/session plumbing."""
+
+        def __init__(self):
+            super().__init__(client=recorder)  # type: ignore[arg-type]
+
+        def ensure_ollama_provider(self, *, model_name: str | None = None) -> str:
+            return "local-model"
+
+        def ensure_lead_agent(self, *, agent_name: str, model_fqn: str, mcp_server_name: str, instructions: str) -> str:
+            return agent_name
+
+        def create_session(self, *, agent_name: str, investigation_id: str, scenario_id: str) -> str:
+            return "sess-stub"
+
+        def run_turn(self, *, investigation_id: str, session_id: str, prompt: str, mcp_server_id: str, previous_turn_id: str | None = None) -> TurnStreamSummary:
+            return TurnStreamSummary(
+                turn_id="turn_stub", last_event_id="evt_stub", turn_status="paused",
+                assistant_text="Stubbed", subagent_threads=(), pending_approvals_created=(), tools_called=(),
+            )
+
+        def reconnect_turn(self, *, investigation_id: str, mcp_server_id: str = "local-vendor-protected") -> TurnStreamSummary:
+            return self.run_turn(investigation_id=investigation_id, session_id="sess-stub",
+                                 prompt="reconnect", mcp_server_id=mcp_server_id)
+
+    svc = SecurityInvestigationService(repo=repo, adapter=NameCapturingAdapter())
+
+    # Creation path: start_investigation derives the name via the shared helper.
+    started = svc.start_investigation(StartInvestigationRequest(prompt="Investigate vendor-report activity."))
+    inv_id = started.investigation_id
+    assert started.investigation_id in inv_id
+    assert len(recorder.created) == 1, "creation must register exactly one mediated connector"
+    creation_name = recorder.created[0].name
+    assert creation_name == mediated_mcp_server_name(inv_id)
+
+    # Simulate a FastAPI restart, then recovery: the rebuilt connector must get
+    # the identical name — same shared helper, no drift between the two paths.
+    MEDIATED_MCP_REGISTRY.unregister(inv_id)
+    recovered = svc.reconnect_investigation(inv_id)
+    assert recovered.status in ("PAUSED_FOR_APPROVAL", "COMPLETED"), f"recovery must succeed: {recovered.error_message}"
+    assert len(recorder.created) == 2, "recovery must re-register the mediated connector"
+    assert recorder.created[1].name == creation_name, "recovery must use the same mediated MCP server name as creation"
+    MEDIATED_MCP_REGISTRY.unregister(inv_id)
+
+
+# ---------------------------------------------------------------------------
+# Finding 4: UTC-aware expiry parsing (repository helpers)
+# ---------------------------------------------------------------------------
+
+def test_parse_expiry_utc_handles_formats() -> None:
+    """Check 4: expiry parsing accepts UTC/Z/offset/legacy-naive and fails closed."""
+    from apps.api.trueforge_core.repository import expiry_elapsed_utc, parse_expiry_utc
+
+    # Z-suffix (production _utc_now format).
+    parsed = parse_expiry_utc("2030-01-01T00:00:00.000000Z")
+    assert parsed is not None and parsed.utcoffset() == timedelta(0)
+
+    # Explicit +00:00 offset.
+    parsed = parse_expiry_utc("2030-01-01T00:00:00+00:00")
+    assert parsed is not None and parsed.utcoffset() == timedelta(0)
+
+    # Non-UTC numeric offset is preserved as its own instant.
+    parsed = parse_expiry_utc("2030-01-01T05:00:00+05:00")
+    assert parsed is not None and parsed.utcoffset() == timedelta(hours=5)
+
+    # Legacy naive timestamp: interpreted as UTC (the only instant writers produced).
+    parsed = parse_expiry_utc("2030-01-01T00:00:00")
+    assert parsed is not None and parsed.utcoffset() == timedelta(0)
+
+    # Empty / unparsable → None (callers fail closed).
+    assert parse_expiry_utc("") is None
+    assert parse_expiry_utc(None) is None
+    assert parse_expiry_utc("not-a-timestamp") is None
+
+
+def test_expiry_elapsed_utc_fails_closed() -> None:
+    """Check 4: elapsed check is UTC-ordered and rejects absent/unparsable expiries."""
+    from apps.api.trueforge_core.repository import expiry_elapsed_utc
+
+    now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    # Future expiries in every accepted format → not elapsed.
+    assert not expiry_elapsed_utc("2030-06-01T00:00:00.000000Z", now=now)
+    assert not expiry_elapsed_utc("2030-06-01T00:00:00+00:00", now=now)
+    assert not expiry_elapsed_utc("2030-06-01T05:00:00+05:00", now=now)
+    assert not expiry_elapsed_utc("2030-06-01T00:00:00", now=now)
+    # Same instant with different representations compare correctly.
+    assert not expiry_elapsed_utc("2030-01-01T05:00:00+05:00", now=now)
+    assert expiry_elapsed_utc("2029-12-31T18:00:00-05:00", now=now)
+    # Past expiry → elapsed.
+    assert expiry_elapsed_utc("2029-01-01T00:00:00Z", now=now)
+    # Fail closed: absent or unparsable → treated as expired.
+    assert expiry_elapsed_utc("", now=now)
+    assert expiry_elapsed_utc(None, now=now)
+    assert expiry_elapsed_utc("garbage", now=now)
+
+
+# ---------------------------------------------------------------------------
+# Finding 2: true concurrent consumption of a single-use approval
+# ---------------------------------------------------------------------------
+
+def test_concurrent_consume_matching_approval_single_winner(tmp_path: Path, monkeypatch) -> None:
+    """Check 3: two independent threads racing repo.consume_matching_approval —
+    exactly one consumes the approval, the other returns None, and the approval
+    is consumed exactly once in the database."""
+    db_file = isolated_mantle_db_fixture(tmp_path, monkeypatch)
+    repo = TrueForgeRepository()
+    inv_id = "tfinv_race"
+    expiry = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    repo.create_investigation(
+        investigation_id=inv_id,
+        lead_agent_name="lead", model_name="model", scenario_id="scenario", prompt="prompt",
+        mcp_state_file=str(tmp_path / "protected_store.json"),
+        bridge_token_expiry=expiry,
+        organization_id="default_local_org",
+    )
+    args = {"report_id": "rpt-race", "title": "T", "summary": "S", "vendor_ids": ["v-1"]}
+    pending = repo.upsert_pending_approval(
+        investigation_id=inv_id, session_id="s1", turn_id="t1", thread_id="",
+        tool_call_id="call-race", tool_name="mantle_create_vendor_report",
+        mcp_server_id="local-vendor-protected", arguments=args,
+        reason="vendor report", expected_effect="report created",
+    )
+    repo.decide_approval(approval_id=pending.approval_id, decision="APPROVED", approver_id="human")
+
+    barrier = threading.Barrier(2, timeout=30)
+    results: list = []
+    errors: list = []
+
+    def racer() -> None:
+        try:
+            barrier.wait()
+            results.append(repo.consume_matching_approval(
+                investigation_id=inv_id, tool_name="mantle_create_vendor_report", arguments=args,
+            ))
+        except Exception as exc:  # pragma: no cover - surfaced via assertion below
+            errors.append(exc)
+
+    t1 = threading.Thread(target=racer)
+    t2 = threading.Thread(target=racer)
+    t1.start()
+    t2.start()
+    t1.join(timeout=60)
+    t2.join(timeout=60)
+    assert not errors, f"racer threads must not raise: {errors}"
+    winners = [r for r in results if r is not None]
+    losers = [r for r in results if r is None]
+    assert len(winners) == 1, f"exactly one racer must consume the approval; got {len(winners)}"
+    assert len(losers) == 1, f"exactly one racer must be rejected; got {len(losers)}"
+    assert winners[0].approval_id == pending.approval_id
+
+    from apps.api import db
+    conn = db.get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT consumed, consumed_at FROM trueforge_human_approvals WHERE approval_id = ?",
+            (pending.approval_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    assert len(rows) == 1 and rows[0]["consumed"] == 1, "approval must be consumed exactly once"
+    assert rows[0]["consumed_at"] is not None
+
+    # Post-race replay is also rejected.
+    assert repo.consume_matching_approval(
+        investigation_id=inv_id, tool_name="mantle_create_vendor_report", arguments=args,
+    ) is None
+
+
+# ---------------------------------------------------------------------------
+# Finding 3: durable audit event when bridge-token auth fails on expiry
+# ---------------------------------------------------------------------------
+
+def test_expired_bridge_token_records_durable_audit_event(tmp_path: Path, monkeypatch) -> None:
+    """Check 5: rejecting an expired bridge token records exactly one durable
+    RECOVERY_FAILED turn event; unknown tokens create no events; auth stays fail-closed."""
+    isolated_mantle_db_fixture(tmp_path, monkeypatch)
+    repo = TrueForgeRepository()
+    inv_id = "tfinv_audit_exp"
+    expired = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    repo.create_investigation(
+        investigation_id=inv_id,
+        lead_agent_name="lead", model_name="model", scenario_id="scenario", prompt="prompt",
+        mcp_state_file=str(tmp_path / "protected_store.json"),
+        bridge_token_expiry=expired,
+        organization_id="default_local_org",
+    )
+    state_file = tmp_path / "protected_store.json"
+    state_file.write_text(json.dumps({"state_digest": "init"}))
+    token = "token_ffffffffffffffffffff"
+    reg = MediatedMCPBridgeRegistry()
+    reg.register(_make_ctx(inv_id, token, expired, state_file))
+
+    assert reg.authenticate_bearer(token) is None, "expired bridge token must be rejected"
+    # Idempotent: a second expired attempt records nothing new.
+    assert reg.authenticate_bearer(token) is None
+
+    from apps.api import db
+    conn = db.get_connection()
+    try:
+        event_id = f"bridge_token_expired_{inv_id}"
+        rows = conn.execute(
+            "SELECT event_type, payload_json FROM trueforge_turn_events WHERE event_id = ?",
+            (event_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    assert len(rows) == 1, "exactly one durable audit event per expired bridge token"
+    assert rows[0]["event_type"] == "RECOVERY_FAILED"
+    assert token not in rows[0]["payload_json"], "raw token must not appear in the audit payload"
+
+    # An unknown, unauthenticated token must not create arbitrary investigation events.
+    assert reg.authenticate_bearer("totally-unknown-token") is None
+    conn = db.get_connection()
+    try:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM trueforge_turn_events WHERE event_id = ?", (event_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert count == 1, "unknown tokens must not create audit events"

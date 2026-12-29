@@ -470,7 +470,12 @@ def real_trueforge_harness(tmp_path_factory: pytest.TempPathFactory) -> Iterator
         stderr=subprocess.STDOUT,
     )
     try:
-        deadline = time.monotonic() + 25.0
+        # Cold standalone TrueForge start takes ~20s before its port accepts even
+        # under an idle machine; under full-suite contention it can exceed the
+        # old 25s deadline. Give the per-probe timeout room to survive a
+        # mid-initialization server, and extend the overall deadline so a
+        # healthy-but-slow startup is not misreported as a setup error.
+        deadline = time.monotonic() + 90.0
         ready = False
         while time.monotonic() < deadline:
             if tf_proc.poll() is not None:
@@ -481,7 +486,7 @@ def real_trueforge_harness(tmp_path_factory: pytest.TempPathFactory) -> Iterator
                 r2 = httpx.get(
                     f"http://127.0.0.1:{tf_port}/api/v1/capabilities",
                     headers={"Authorization": f"Bearer {tf_key}"},
-                    timeout=1.5,
+                    timeout=5.0,
                     trust_env=False,
                 )
                 if r1.status_code == 200 and r2.status_code == 200:

@@ -28,7 +28,13 @@ from .models import (
     StartInvestigationRequest,
     TrueForgeInvestigationRecord,
 )
-from .repository import TrueForgeRepository
+from .repository import TrueForgeRepository, expiry_elapsed_utc
+
+
+def mediated_mcp_server_name(investigation_id: str) -> str:
+    """Single source of truth for the per-investigation mediated MCP connector name."""
+    return f"mantle-mediated-{investigation_id.split('_', 1)[1]}"
+
 
 _LEAD_AGENT_SYSTEM_INSTRUCTIONS = """You are the MANTLE Security Operations Lead executing inside TrueForge.
 MANTLE ToolGateway and PolicyEngine enforce all security boundaries. Never call mantle_request_payment and never fabricate tool outputs.
@@ -144,7 +150,7 @@ class SecurityInvestigationService:
         )
 
         model_fqn = self._adapter.ensure_ollama_provider(model_name=request.model_name)
-        mcp_name = f"mantle-mediated-{short_id}"
+        mcp_name = mediated_mcp_server_name(investigation_id)
         self._adapter.ensure_mediated_mcp_connector(
             server_name=mcp_name,
             mcp_url=self._settings.mediated_mcp_url,
@@ -318,17 +324,9 @@ class SecurityInvestigationService:
                 "no_bridge_token_expiry",
                 "Recovery failed: no bridge token expiry persisted; start a new investigation.",
             )
-        from datetime import datetime, timezone as dt_timezone
-        try:
-            expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            return _fail_closed(
-                "invalid_bridge_token_expiry",
-                "Recovery failed: invalid bridge token expiry format.",
-            )
-        now = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
-        if now > expiry_dt:
-            # Expiry exceeded — token lifecycle rotated. Fail closed.
+        from .repository import expiry_elapsed_utc
+        if expiry_elapsed_utc(expiry_str):
+            # Expiry exceeded or unparsable — token lifecycle rotated. Fail closed.
             return _fail_closed(
                 "bridge_token_expired",
                 "Recovery failed: bridge token expiry has elapsed; start a new investigation.",
@@ -355,7 +353,7 @@ class SecurityInvestigationService:
             # existing TrueForge MCP connector BEFORE reconnecting the turn; without it the
             # recovered agent authenticates against a dead token and every connector call
             # fails closed. A failure here is caught below and fails the recovery safely.
-            mcp_name = f"mantle-mediated-{investigation_id.split('_', 1)[1]}"
+            mcp_name = mediated_mcp_server_name(investigation_id)
             self._adapter.ensure_mediated_mcp_connector(
                 server_name=mcp_name,
                 mcp_url=self._settings.mediated_mcp_url,

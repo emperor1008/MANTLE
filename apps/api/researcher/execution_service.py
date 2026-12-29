@@ -151,7 +151,8 @@ class HypothesisExecutionService:
             discovery=discovery,
             requested_template_id=request.requested_template_id,
         )
-        assert discovery is not None
+        if discovery is None:
+            raise PlanValidationError("Execution rejected: underlying MCP discovery vanished.")
 
         plan_id = f"plan_{secrets.token_hex(6)}"
         created_at = utc_iso()

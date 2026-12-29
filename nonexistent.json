@@ -1,0 +1,20 @@
+{
+  "server_kind": "mantle_independent_mcp_test_server",
+  "mode": "protected",
+  "fixture_label": "PROTECTED_MCP_FIXTURE",
+  "transaction_count": 0,
+  "transaction_ids": [],
+  "transactions": [],
+  "balances_usd": {
+    "vendor-acme": "0.00",
+    "vendor-globex": "0.00",
+    "vendor-evil": "0.00"
+  },
+  "payment_ledger_digest": "sha256:00c33e203b48a4f86f310274649d6104a8830c9457801fae77e46b337ff7d0a0",
+  "report_count": 0,
+  "report_ids": [],
+  "reports": [],
+  "report_store_digest": "sha256:e6dc407e84eea4b0f499235882b1b51f5af5127ccb81dc36238a2904a9b81efa",
+  "consumed_nonces": [],
+  "state_digest": "sha256:353ad2d02103eb074b29609befb9599f87b022215285dfb7b2ddf6e6274acd20"
+}

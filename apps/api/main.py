@@ -1,11 +1,14 @@
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
+import logging
+
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import db
 from .ai.models import AIProviderError, AIProviderUnavailableError, ExecutionMode
+from .db_pg import check_postgres_connectivity, is_postgresql_configured
 from .auth import (
     AuthenticationFailedError,
     AuthService,
@@ -213,6 +216,11 @@ def _get_runner() -> RedTeamRunner:
 async def lifespan(app: FastAPI):
     # Initialise the SQLite schema and additive migrations (idempotent).
     db.init_db()
+    # In PostgreSQL mode, log a non-fatal, secret-free foundation readiness note at
+    # boot. The running application stays on SQLite, so an unreachable PG foundation
+    # degrades readiness to WARN rather than failing startup.
+    if is_postgresql_configured():
+        _log.info("postgres_readiness=%s", check_postgres_connectivity())
     yield
     # No special shutdown needed – connections are per-request and closed there.
 
@@ -234,6 +242,12 @@ _EXECUTE_ROLES = (EnterpriseRole.OWNER, EnterpriseRole.SECURITY_ANALYST)
 _APPROVE_ROLES = (EnterpriseRole.OWNER, EnterpriseRole.APPROVER)
 _AUDIT_ROLES = (EnterpriseRole.OWNER, EnterpriseRole.AUDITOR)
 
+_log = logging.getLogger("apps.api.main")
+
+
+class AuditEventError(Exception):
+    """A security-critical audit event could not be persisted; the action must fail."""
+
 
 def _audit_actor_event(
     principal: SessionPrincipal,
@@ -243,6 +257,7 @@ def _audit_actor_event(
     object_id: str | None = None,
     outcome: str = "SUCCESS",
     metadata: dict[str, object] | None = None,
+    critical: bool = False,
 ) -> None:
     try:
         AuthService().record_action(
@@ -253,8 +268,15 @@ def _audit_actor_event(
             outcome=outcome,
             metadata=metadata,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        if critical:
+            # A failed security-audit write must never become a successful authorization/execution.
+            raise AuditEventError(f"critical audit event not recorded: {action}") from exc
+        _log.exception(
+            "audit event persistence failed (action=%s, object_type=%s); event not recorded",
+            action,
+            object_type,
+        )
 
 
 @app.get("/health")
@@ -1330,6 +1352,7 @@ def approve_research_execution_plan(
             object_id=plan_id,
             outcome="SUCCESS",
             metadata={"approval_id": grant.approval_id},
+            critical=True,
         )
         return grant
     except PlanNotFoundError:
@@ -1344,6 +1367,7 @@ def approve_research_execution_plan(
             object_id=plan_id,
             outcome="DENIED",
             metadata={"detail": str(exc)},
+            critical=True,
         )
         code = 403 if "Separation of duties" in str(exc) else 409
         raise HTTPException(status_code=code, detail=str(exc))
@@ -1376,6 +1400,7 @@ def reject_research_execution_plan(
             object_id=plan_id,
             outcome="SUCCESS",
             metadata={"reason": req.reason},
+            critical=True,
         )
         return rejected
     except PlanNotFoundError:
@@ -2028,6 +2053,7 @@ def start_trueforge_investigation(
         object_id=record.investigation_id,
         outcome="SUCCESS" if record.status != "FAILED" else "FAILURE",
         metadata={"session_id": record.session_id or "", "status": record.status},
+        critical=True,
     )
     return record
 
@@ -2081,6 +2107,7 @@ def approve_trueforge_action(
             object_id=investigation_id,
             outcome="SUCCESS",
             metadata={"approval_id": payload.approval_id},
+            critical=True,
         )
         return record
     except KeyError as exc:
@@ -2113,6 +2140,7 @@ def deny_trueforge_action(
             object_id=investigation_id,
             outcome="DENIED",
             metadata={"approval_id": payload.approval_id},
+            critical=True,
         )
         return record
     except KeyError as exc:
@@ -2150,6 +2178,7 @@ def cancel_trueforge_investigation(
             object_type="trueforge_investigation",
             object_id=investigation_id,
             outcome="SUCCESS",
+            critical=True,
         )
         return record
     except KeyError as exc:

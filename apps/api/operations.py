@@ -9,6 +9,7 @@ from apps.api.ai.config import load_ai_config
 from apps.api.ai.service import AIService
 from apps.api.auth.repository import AuthRepository
 from apps.api.config import RuntimeConfigurationError, load_runtime_settings
+from apps.api.db_pg import check_postgres_connectivity, is_postgresql_configured
 from apps.api.mcp_integration.target_config import (
     TargetConfigurationError,
     validate_target_manifest,
@@ -48,6 +49,36 @@ class OperationalReadinessResponse(BaseModel):
     owner_bootstrapped: bool
     active_user_count: int
     checks: tuple[ComponentCheck, ...]
+
+
+def _postgres_readiness_check() -> ComponentCheck:
+    """Report PostgreSQL foundation readiness without exposing DSN or secrets.
+
+    Non-fatal: the running application stays on SQLite, so an unreachable PG
+    foundation degrades to WARN rather than marking the app UNHEALTHY.
+    """
+    if not is_postgresql_configured():
+        return ComponentCheck(
+            name="postgres_readiness",
+            status="READY",
+            detail="PostgreSQL foundation not configured (SQLite local mode).",
+        )
+    info = check_postgres_connectivity()
+    if info.get("status") == "connected":
+        return ComponentCheck(
+            name="postgres_readiness",
+            status="READY",
+            detail=(
+                f"PostgreSQL connected; database={info.get('database')}, "
+                f"rls_enabled_tables={info.get('rls_enabled_tables')}."
+            ),
+        )
+    # Configured but unreachable: keep the SQLite app usable, flag the gap.
+    return ComponentCheck(
+        name="postgres_readiness",
+        status="WARN",
+        detail=f"PostgreSQL foundation unreachable ({info.get('error')}).",
+    )
 
 
 def evaluate_operational_readiness() -> OperationalReadinessResponse:
@@ -111,6 +142,8 @@ def evaluate_operational_readiness() -> OperationalReadinessResponse:
         manifest_detail = str(exc)
         pkg_detail = "Target manifest invalid."
 
+    pg_component = _postgres_readiness_check()
+
     checks = (
         ComponentCheck(
             name="api_liveness",
@@ -122,6 +155,7 @@ def evaluate_operational_readiness() -> OperationalReadinessResponse:
             status="READY" if db_ok else "UNAVAILABLE",
             detail="SQLite SELECT 1 verified." if db_ok else "Database unavailable.",
         ),
+        pg_component,
         ComponentCheck(
             name="auth_readiness",
             status=(
@@ -171,7 +205,7 @@ def evaluate_operational_readiness() -> OperationalReadinessResponse:
 
     if not db_ok or not auth_cfg_ok or not manifest_ok:
         overall: Literal["READY", "DEGRADED", "UNHEALTHY"] = "UNHEALTHY"
-    elif not ai_health.available or not ai_health.model_available or not mcp_pkg_ok:
+    elif not ai_health.available or not ai_health.model_available or not mcp_pkg_ok or pg_component.status == "WARN":
         overall = "DEGRADED"
     else:
         overall = "READY"

@@ -123,7 +123,8 @@ def get_optional_principal(request: Request) -> SessionPrincipal | None:
 
     if _extract_bearer_token_optional(request) is not None:
         claims = _resolve_jwt_claims(request)
-        assert claims is not None
+        if claims is None:
+            raise HTTPException(status_code=401, detail="Authentication required or session expired.")
         return _principal_from_bearer_jwt(request, claims)
 
     raw_token = (request.cookies.get(settings.session_cookie_name) or "").strip()
@@ -156,7 +157,8 @@ def get_current_principal(request: Request) -> SessionPrincipal:
 
     if (request.headers.get("authorization") or "").strip():
         claims = _resolve_jwt_claims(request)
-        assert claims is not None
+        if claims is None:
+            raise HTTPException(status_code=401, detail="Authentication required or session expired.")
         return _principal_from_bearer_jwt(request, claims)
 
     raw_token = (request.cookies.get(settings.session_cookie_name) or "").strip()

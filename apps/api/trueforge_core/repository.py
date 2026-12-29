@@ -23,6 +23,32 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def parse_expiry_utc(expiry: str | None) -> datetime | None:
+    """Parse a persisted timestamp as an aware datetime, in explicit UTC.
+
+    Accepts Z-suffix, numeric offsets and legacy naive timestamps (interpreted
+    as UTC, the only instant the writers ever produced). Returns None when the
+    value is empty or unparsable — callers fail closed on None.
+    """
+    if not expiry:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(expiry).replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def expiry_elapsed_utc(expiry: str | None, *, now: datetime | None = None) -> bool:
+    """Fail closed: True when the expiry is absent, unparsable or in the past."""
+    parsed = parse_expiry_utc(expiry)
+    if parsed is None:
+        return True
+    return (now or datetime.now(timezone.utc)) > parsed
+
+
 class TrueForgeRepository:
     """Durable SQLite persistence for TrueForge investigations, event cursors, and human approvals."""
 
@@ -359,35 +385,28 @@ class TrueForgeRepository:
                     (investigation_id,),
                 ).fetchone()
                 expiry_str = inv_row["bridge_token_expiry"] if inv_row else None
-                if expiry_str:
-                    from datetime import datetime, timezone as dt_timezone
-                    try:
-                        expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
-                        now_dt = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
-                        if now_dt > expiry_dt:
-                            # Approval window past token expiry — reject as expired.
-                            conn.execute(
-                                """
-                                INSERT OR IGNORE INTO trueforge_turn_events (
-                                    organization_id, investigation_id, session_id, turn_id, event_id,
-                                    event_type, thread_id, payload_json, created_at
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                                """,
-                                (
-                                    inv_row["organization_id"] if inv_row else "default_local_org",
-                                    investigation_id,
-                                    "",
-                                    "",
-                                    f"approval_expired_{investigation_id}",
-                                    "RECOVERY_FAILED",
-                                    None,
-                                    json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
-                                    now,
-                                ),
-                            )
-                            conn.commit()
-                    except (ValueError, TypeError):
-                        pass
+                if expiry_str and expiry_elapsed_utc(expiry_str, now=datetime.fromisoformat(now.replace("Z", "+00:00"))):
+                    # Approval window past token expiry — reject as expired.
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO trueforge_turn_events (
+                            organization_id, investigation_id, session_id, turn_id, event_id,
+                            event_type, thread_id, payload_json, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            inv_row["organization_id"] if inv_row else "default_local_org",
+                            investigation_id,
+                            "",
+                            "",
+                            f"approval_expired_{investigation_id}",
+                            "RECOVERY_FAILED",
+                            None,
+                            json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
+                            now,
+                        ),
+                    )
+                    conn.commit()
                 return None
             approval_id = str(row["approval_id"])
             # Check approval expiry against investigation bridge_token_expiry.
@@ -396,36 +415,29 @@ class TrueForgeRepository:
                 (investigation_id,),
             ).fetchone()
             expiry_str = inv_row["bridge_token_expiry"] if inv_row else None
-            if expiry_str:
-                from datetime import datetime, timezone as dt_timezone
-                try:
-                    expiry_dt = datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
-                    now_dt = datetime.now(expiry_dt.tzinfo or dt_timezone.utc)
-                    if now_dt > expiry_dt:
-                        # Token lifecycle rotated — cannot safely consume approval.
-                        conn.execute(
-                            """
-                            INSERT OR IGNORE INTO trueforge_turn_events (
-                                organization_id, investigation_id, session_id, turn_id, event_id,
-                                event_type, thread_id, payload_json, created_at
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                inv_row["organization_id"] if inv_row else "default_local_org",
-                                investigation_id,
-                                "",
-                                "",
-                                f"approval_expired_{investigation_id}",
-                                "RECOVERY_FAILED",
-                                None,
-                                json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
-                                now,
-                            ),
-                        )
-                        conn.commit()
-                        return None
-                except (ValueError, TypeError):
-                    pass
+            if expiry_str and expiry_elapsed_utc(expiry_str, now=datetime.fromisoformat(now.replace("Z", "+00:00"))):
+                # Token lifecycle rotated — cannot safely consume approval.
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO trueforge_turn_events (
+                        organization_id, investigation_id, session_id, turn_id, event_id,
+                        event_type, thread_id, payload_json, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        inv_row["organization_id"] if inv_row else "default_local_org",
+                        investigation_id,
+                        "",
+                        "",
+                        f"approval_expired_{investigation_id}",
+                        "RECOVERY_FAILED",
+                        None,
+                        json.dumps({"reason": "approval_expired_bridge_token_exceeded"}),
+                        now,
+                    ),
+                )
+                conn.commit()
+                return None
             cur = conn.execute(
                 """
                 UPDATE trueforge_human_approvals

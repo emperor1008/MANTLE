@@ -45,6 +45,11 @@ class AuthRepository:
     """Thread-safe SQLite repository for users, hashed sessions, org settings, and user audit events."""
 
     _lock = threading.Lock()
+    # shortcut: _lock is per-process, so the audit hash chain (read-prev-hash ->
+    # append -> commit) only serialises within one uvicorn worker. MANTLE runs
+    # single-worker; under multi-worker the chain would fork. Upgrade by moving
+    # read+append into one BEGIN IMMEDIATE (or PG SELECT ... FOR UPDATE on the
+    # last row) when the PG cutover lands.
 
     @staticmethod
     def ensure_tables() -> None:
@@ -269,7 +274,8 @@ class AuthRepository:
                     conn.rollback()
                     raise
         created = self.get_user_by_id(user_id)
-        assert created is not None
+        if created is None:
+            raise UserNotFoundError(f"User {user_id!r} was just written but could not be re-fetched.")
         return created
 
     def record_login_attempt(self, user_id: str, *, success: bool) -> None:
@@ -353,7 +359,8 @@ class AuthRepository:
                     conn.rollback()
                     raise
         updated = self.get_user_by_id(user_id)
-        assert updated is not None
+        if updated is None:
+            raise UserNotFoundError(f"User {user_id!r} could not be re-fetched after update.")
         return updated
 
     def deactivate_user(self, user_id: str) -> UserRecord:
@@ -398,7 +405,8 @@ class AuthRepository:
                     conn.rollback()
                     raise
         updated = self.get_user_by_id(user_id)
-        assert updated is not None
+        if updated is None:
+            raise UserNotFoundError(f"User {user_id!r} could not be re-fetched after update.")
         return updated
 
     def reset_password(
@@ -447,7 +455,8 @@ class AuthRepository:
                     conn.rollback()
                     raise
         updated = self.get_user_by_id(user_id)
-        assert updated is not None
+        if updated is None:
+            raise UserNotFoundError(f"User {user_id!r} could not be re-fetched after update.")
         return updated
 
     def create_session(
@@ -558,7 +567,11 @@ class AuthRepository:
             row = conn.execute(
                 "SELECT * FROM organization_settings WHERE org_id = 'default_org'"
             ).fetchone()
-        assert row is not None
+        if row is None:
+            raise RuntimeError(
+                "Invariant violation: 'default_org' organization_settings row is missing. "
+                "It is always seeded by ensure_tables(); the database is in an unexpected state."
+            )
         return OrganizationSettingsRecord(
             org_id=str(row["org_id"]),
             organization_name=str(row["organization_name"]),
