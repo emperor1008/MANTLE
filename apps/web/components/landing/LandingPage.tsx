@@ -4,6 +4,7 @@ import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 import { MantleIcon, type MantleIconName } from '@/components/icons/MantleIcon';
 import { ShieldEmblem } from '@/components/ui/ShieldEmblem';
+import Preloader from '@/components/Preloader';
 
 const LazySplineHeroCanvas = dynamic(
   () =>
@@ -145,6 +146,20 @@ export const LandingPage: React.FC = () => {
   const [activeNav, setActiveNav] = useState<LandingNavId>('platform');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Preloader - automatically unmounts when ready
+  useEffect(() => {
+    const handleLoad = () => {
+      document.body.classList.remove('overflow-hidden');
+    };
+
+    if (document.readyState === 'complete') {
+      handleLoad();
+    } else {
+      window.addEventListener('load', handleLoad);
+      return () => window.removeEventListener('load', handleLoad);
+    }
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
       return;
@@ -169,6 +184,7 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[hsl(var(--hero-bg))] text-[hsl(var(--foreground))] selection:bg-[hsl(var(--primary))] selection:text-[hsl(var(--primary-foreground))]">
+      <Preloader />
       <Head>
         <title>MANTLE — Trust Every Action. Verify Every Outcome.</title>
         <meta

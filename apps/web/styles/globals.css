@@ -252,6 +252,46 @@ body {
   transform: scale(0.985);
 }
 
+/* Preloader animations - lightweight CSS transforms */
+@keyframes mantleSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mantleSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mantlePulseSlow {
+  0%, 100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-spin-slow {
+  animation: mantleSpinSlow 12s linear infinite;
+}
+
+.animate-spin-reverse {
+  animation: mantleSpinReverse 8s linear infinite;
+}
+
+.animate-pulse-slow {
+  animation: mantlePulseSlow 3s ease-in-out infinite;
+}
+
 /* Cinematic Landing & Restrained Interaction System */
 @keyframes mantleFadeUp {
   from {
@@ -328,7 +368,10 @@ body {
   .mantle-retro-frame,
   .mantle-hero-stagger,
   .mantle-cinematic-card,
-  .mantle-nav-link::after {
+  .mantle-nav-link::after,
+  .animate-pulse-slow,
+  .animate-spin-slow,
+  .animate-spin-reverse {
     animation: none !important;
     transition: none !important;
     transform: none !important;

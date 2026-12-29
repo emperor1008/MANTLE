@@ -635,6 +635,11 @@ class AuthRepository:
         with self._lock:
             with db.db_session() as conn:
                 try:
+                    # Begin an immediate transaction to make the read-prev-hash +
+                    # append atomic, preventing concurrent writers from interleaving
+                    # (see: shortcut comment lines 48-52). BEGIN IMMEDIATE acquires a
+                    # RESERVED lock that blocks other writers until COMMIT.
+                    conn.execute('BEGIN IMMEDIATE')
                     prev_row = conn.execute(
                         """
                         SELECT event_hash FROM user_attributed_audit_events
