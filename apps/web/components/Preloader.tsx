@@ -28,13 +28,13 @@ const Preloader: React.FC = () => {
     }
   }, []);
 
-  if (isLoaded) return null;
-
-  // Hide body overflow while preloader is active
+  // Hide body overflow while preloader is active - hook called unconditionally
   useEffect(() => {
     document.body.classList.add('overflow-hidden');
     return () => document.body.classList.remove('overflow-hidden');
   }, []);
+
+  if (isLoaded) return null;
 
   return (
     <div

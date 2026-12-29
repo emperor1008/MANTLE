@@ -146,20 +146,6 @@ export const LandingPage: React.FC = () => {
   const [activeNav, setActiveNav] = useState<LandingNavId>('platform');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Preloader - automatically unmounts when ready
-  useEffect(() => {
-    const handleLoad = () => {
-      document.body.classList.remove('overflow-hidden');
-    };
-
-    if (document.readyState === 'complete') {
-      handleLoad();
-    } else {
-      window.addEventListener('load', handleLoad);
-      return () => window.removeEventListener('load', handleLoad);
-    }
-  }, []);
-
   useEffect(() => {
     if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
       return;
